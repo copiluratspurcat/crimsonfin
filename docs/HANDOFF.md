@@ -12,6 +12,14 @@ the server updater tracks the latest stable GitHub Release. Verify the published
 tag and update assets, the deployed gateway version, and the public health
 endpoint before reporting success.
 
+## PS4 preview
+
+The native PS4 prototype uses jtplay and the pacbrew SDK. See [PS4 build and
+controls](../ps4/README.md). The package and gateway plugin were checked locally.
+Physical PS4 launch, streaming and controller behavior are unverified. The
+preview has local resume and a read-only server library integration; it is
+not a replacement for the desktop app.
+
 ## Release 2.5.21
 
 macOS DMGs support Apple Silicon and Intel. Both builds use the existing
