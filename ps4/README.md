@@ -1,6 +1,6 @@
 # CrimsonFin for PS4 preview
 
-Install `CrimsonFin-PS4-preview.pkg` using Package Installer on a PS4 that
+Install `CrimsonFin-PS4-preview2.pkg` using Package Installer on a PS4 that
 already runs your GoldHEN setup. Launch **CrimsonFin** and enter your
 CrimsonFin credentials in **Settings → CrimsonFin**, then open **Sources →
 CrimsonFin**. Use a regular viewer account. The account password is masked

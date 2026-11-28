@@ -37,17 +37,17 @@ cmake = source / "CMakeLists.txt"
 original = subprocess.check_output(["git", "show", "HEAD:CMakeLists.txt"], cwd=source, text=True)
 cmake.write_text(original.replace("TITLE jtplay", "TITLE CrimsonFin")
     .replace("TITLE_ID BREW04327", "TITLE_ID CRFN02521")
-    .replace("IV0000-BREW04327_00-JTPLAY0000000000", "IV0000-CRFN02521_00-CRIMSONFIN000000")
-    .replace("CATEGORY gdc", "CATEGORY gd"))
+    .replace("IV0000-BREW04327_00-JTPLAY0000000000", "IV0000-CRFN02521_00-CRIMSONFIN000000"))
 player = source / "src/player.cpp"
 original_player = subprocess.check_output(["git", "show", "HEAD:src/player.cpp"], cwd=source, text=True)
 needle = '    {"network-timeout", "30", false},'
 assert needle in original_player
 player.write_text(original_player.replace(needle, needle + '\n    {"tls-verify", "yes", false},', 1))
 subprocess.run(["convert", str(root / "build/icon.png"), "-resize", "512x512", "PNG32:" + str(source / "sce_sys/icon0.png")], check=True)
-background = source / "sce_sys/pic1.png"
-background.unlink(missing_ok=True)
+subprocess.run(["convert", str(root / "build/icon.png"), "-resize", "480x480",
+    "-background", "#181017", "-gravity", "center", "-flatten", "-extent", "1920x1080",
+    "PNG24:" + str(source / "sce_sys/pic1.png")], check=True)
 PY
 cmake -S "$source" -B "$work/build" -DCMAKE_TOOLCHAIN_FILE="$sdk/toolchain/orbis.cmake" -DJTPLAY_WERROR=OFF -DCMAKE_BUILD_TYPE=Release
 cmake --build "$work/build" --parallel "${PS4_BUILD_JOBS:-4}"
-cp "$work/build/IV0000-CRFN02521_00-CRIMSONFIN000000.pkg" "$work/CrimsonFin-PS4-preview.pkg"
+cp "$work/build/IV0000-CRFN02521_00-CRIMSONFIN000000.pkg" "$work/CrimsonFin-PS4-preview2.pkg"
