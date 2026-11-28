@@ -39,3 +39,15 @@ The build uses [jtplay](https://github.com/ps4-homebrew-dev/jtplay) at
 `54dd2759f5f8bd1dc4f473fbdb49418567a11ec1` under GPL-3.0. The script
 applies CrimsonFin branding and adds its gateway integration. SDK and
 dep­endency sources are available through the pacbrew release repository.
+
+### Compatibility package
+
+After the default build, set `PS4_PKGTOOL` to the path to the Linux
+PkgTool.Core 0.2.231 binary from LibOrbisPkg and run:
+
+    bash ps4/repack.sh releases/ps4-build/build/jtplay_app0 releases/ps4-build
+
+The older PkgTool runtime needs OpenSSL 1.1 available to that process.
+The alternate package uses game metadata with default attributes, a 24-bit
+icon, and LibOrbisPkg packaging and validation. The build is an install
+candidate. It has passed offline package validation and extraction.
