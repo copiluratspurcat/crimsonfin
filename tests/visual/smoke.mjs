@@ -279,7 +279,7 @@ async function run(mode, executablePath) {
     const styledUrl = new URL((await styledRequest).url());
     check('Auto selects the default styled subtitle and asks Jellyfin to render it',
       styledUrl.searchParams.get('SubtitleMethod') === 'Encode' && await cc() === 'true');
-    check('Auto requests Japanese playback even with English listed first', styledUrl.searchParams.get('AudioStreamIndex') === '2');
+    check('Auto keeps the original audio when the English sidecar comes first', styledUrl.searchParams.get('AudioStreamIndex') === '2');
     check('styled subtitles do not create a duplicate WebVTT track', await evaluate(() => !document.querySelector('video track')));
     const offRequest = page.waitForRequest(req => {
       const url = new URL(req.url());

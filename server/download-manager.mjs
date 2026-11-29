@@ -28,7 +28,7 @@ export function parseTorrentSizeBytes(value) {
   return Math.round(Number(match[1]) * units[match[2].toLowerCase()]);
 }
 
-function configuredDirs(value, kind) {
+export function configuredDirs(value, kind) {
   if (value === undefined || value === '') return DEFAULT_FOLDERS[kind];
   return value.split(',').map(x => x.trim()).filter(Boolean);
 }

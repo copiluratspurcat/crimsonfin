@@ -12,6 +12,19 @@ the server updater tracks the latest stable GitHub Release. Verify the published
 tag and update assets, the deployed gateway version, and the public health
 endpoint before reporting success.
 
+## Release 2.5.25
+
+The optional standalone English dub importer writes one audio-only sidecar
+beside an existing movie or episode. It verifies the provider ID, episode
+numbers, durations and file streams and never queues torrents. The gateway
+checks recent additions and items opened in CrimsonFin when a catalog is
+configured. Tested in an isolated Jellyfin 10.11.11 library with real audio
+and verified that HLS played the explicitly selected sidecar. See
+[DUB_AUDIO.md](DUB_AUDIO.md) for the format. AniRaws exposed
+no audio download for BAKI, and the hosts for other catalog entries did not
+provide a verified direct audio URL from hoesmad. No production catalog
+was configured and no live library files were changed.
+
 ## Release 2.5.24
 
 Home, movie and series details, and episode descriptions use the

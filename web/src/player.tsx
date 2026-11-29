@@ -193,10 +193,17 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
   const original = languageKey(originalLanguage);
   const originalTracks = hasEnglishAudio && original && original !== 'en'
     ? audioTracks.filter(track => languageKey(track.Language) === original) : [];
-  const originalAudio = originalTracks.find(track => track.IsDefault) || originalTracks[0];
+  // Jellyfin can list an external English track first before metadata is available.
+  const embeddedOriginal = original !== 'en' && defaultAudio?.IsExternal && languageKey(defaultAudio.Language) === 'en'
+    ? audioTracks.filter(track => {
+      const language = languageKey(track.Language);
+      return !track.IsExternal && language && !['en', 'und'].includes(language);
+    }) : [];
+  const preferredOriginal = originalTracks.length ? originalTracks : embeddedOriginal;
+  const originalAudio = preferredOriginal.find(track => track.IsDefault) || preferredOriginal[0];
   const streamAudio = audioChoice === 'auto' && originalAudio ? String(originalAudio.Index) : audioChoice;
   const audioIndex = streamAudio === 'auto' ? defaultAudio?.Index : Number(streamAudio);
-  const waitingForOriginal = audioChoice === 'auto' && metadataPending && !original &&
+  const waitingForOriginal = audioChoice === 'auto' && metadataPending && !originalAudio && !original &&
     languageKey(defaultAudio?.Language) === 'en' && audioTracks.some(track => {
       const language = languageKey(track.Language);
       return language && !['en', 'und'].includes(language);
