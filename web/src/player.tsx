@@ -1,4 +1,4 @@
-import { useMediaTitle } from './titles';
+import { useMediaMetadata } from './titles';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import { isTv } from './tv';
@@ -111,7 +111,7 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
   fullscreen: boolean;
   toggleFullscreen: () => Promise<void>;
 }) {
-  const mediaTitle = useMediaTitle(item);
+  const { title: mediaTitle, originalLanguage, metadataPending } = useMediaMetadata(item);
   const prefs = usePrefs();
   const videoRef = useRef<HTMLVideoElement>(null);
   const screenRef = useRef<HTMLDivElement>(null);
@@ -188,9 +188,19 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
 
   // Jellyfin's libass renderer preserves positioning, styles and attached fonts.
   const styledSubtitleIndex = selectedSubtitle && isStyledSubtitle(selectedSubtitle) ? selectedSubtitle.Index : undefined;
-  const audioIndex = audioChoice === 'auto'
-    ? audioTracks.find(track => track.Index === source?.DefaultAudioStreamIndex)?.Index ?? audioTracks[0]?.Index
-    : Number(audioChoice);
+  const defaultAudio = audioTracks.find(track => track.Index === source?.DefaultAudioStreamIndex) || audioTracks[0];
+  const hasEnglishAudio = audioTracks.some(track => languageKey(track.Language) === 'en');
+  const original = languageKey(originalLanguage);
+  const originalTracks = hasEnglishAudio && original && original !== 'en'
+    ? audioTracks.filter(track => languageKey(track.Language) === original) : [];
+  const originalAudio = originalTracks.find(track => track.IsDefault) || originalTracks[0];
+  const streamAudio = audioChoice === 'auto' && originalAudio ? String(originalAudio.Index) : audioChoice;
+  const audioIndex = streamAudio === 'auto' ? defaultAudio?.Index : Number(streamAudio);
+  const waitingForOriginal = audioChoice === 'auto' && metadataPending && !original &&
+    languageKey(defaultAudio?.Language) === 'en' && audioTracks.some(track => {
+      const language = languageKey(track.Language);
+      return language && !['en', 'und'].includes(language);
+    });
   const syncUrl = autoSync && source?.Id && selectedSubtitle && styledSubtitleIndex === undefined && audioIndex !== undefined
     ? `/api/subtitle-sync/${encodeURIComponent(item.Id)}/${encodeURIComponent(source.Id)}/${selectedSubtitle.Index}/${audioIndex}`
     : null;
@@ -322,7 +332,7 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
   }
 
   useEffect(() => {
-    if (!source?.Id) return;
+    if (!source?.Id || waitingForOriginal) return;
     const video = videoRef.current;
     if (!video) return;
     let hls: Hls | null = null;
@@ -330,7 +340,7 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
     let stopped = false;
     const playbackId = crypto.randomUUID();
     let disposed = false;
-    const uri = buildHlsUrl(item.Id, source.Id, quality, audioChoice, styledSubtitleIndex);
+    const uri = buildHlsUrl(item.Id, source.Id, quality, streamAudio, styledSubtitleIndex);
     let playbackReport = Promise.resolve();
 
     function report(event: 'Playing' | 'Progress' | 'Stopped') {
@@ -443,7 +453,7 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
       video.removeAttribute('src');
       video.load();
     };
-  }, [item.Id, source?.Id, quality, audioChoice, styledSubtitleIndex, retry]);
+  }, [item.Id, source?.Id, quality, streamAudio, styledSubtitleIndex, waitingForOriginal, retry]);
 
   useLayoutEffect(() => {
     const video = videoRef.current;
@@ -701,7 +711,7 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
           <button className="player-icon" aria-label="Close options" onClick={() => setShowOptions(false)}><X aria-hidden/></button></header>
         <label className="field"><span><Volume2 aria-hidden/> Audio</span>
           <select value={audioChoice} onChange={e => chooseAudio(e.target.value)} disabled={!source}>
-            <option value="auto">Default track</option>
+            <option value="auto">{originalAudio ? `Original · ${languageLabel(originalAudio.Language)}` : 'Default track'}</option>
             {audioTracks.map(a => <option key={a.Index} value={String(a.Index)}>
               {languageLabel(a.Language)} · {a.DisplayTitle || a.Codec || 'Audio'} {a.IsDefault ? '(Default)' : ''}
             </option>)}

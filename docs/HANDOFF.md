@@ -12,6 +12,22 @@ the server updater tracks the latest stable GitHub Release. Verify the published
 tag and update assets, the deployed gateway version, and the public health
 endpoint before reporting success.
 
+## Release 2.5.24
+
+Home, movie and series details, and episode descriptions use the
+selected English or Romanian TMDB overview when available. A missing
+translation falls back to the Jellyfin description. Verified both
+languages on Home and Details for The Six Triple Eight using the
+live Jellyfin and TMDB metadata.
+
+For automatic fulfillment of an approved exact FileList match, prefer
+a seeded release of the same title, scope, edition and quality when the
+listing explicitly identifies the original audio and an English dub.
+The original audio plays by default when Jellyfin exposes both tracks.
+The English track remains available in Audio. The choice was tested
+with fixtures without creating live downloads. No separate audio
+catalog is configured, and the existing library was not backfilled.
+
 ## Release 2.5.23
 
 Jellyfin renders selected ASS and SSA subtitle tracks into the HLS video so

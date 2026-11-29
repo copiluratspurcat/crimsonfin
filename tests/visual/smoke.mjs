@@ -68,6 +68,8 @@ async function run(mode, executablePath) {
     check('title language switch updates hero and cards', await evaluate(() =>
       document.querySelector('.spotlight h1')?.textContent === 'Portul noaptea' &&
       [...document.querySelectorAll('.card-text strong')].some(node => node.textContent === 'Portul noaptea')));
+    check('the Home synopsis switches to Romanian', await evaluate(() =>
+      document.querySelector('.spotlight .synopsis')?.textContent.startsWith('Un inspector')));
     await page.reload({ waitUntil: 'networkidle0' });
     check('Romanian title and subtitle preferences survive reload', await evaluate(selector =>
       document.querySelector(selector)?.getAttribute('aria-checked') === 'true' &&
@@ -78,6 +80,9 @@ async function run(mode, executablePath) {
     check('English updates the title and subtitle preference', await evaluate(() =>
       document.querySelector('.spotlight h1')?.textContent === 'The Harbour at Night' &&
       JSON.parse(localStorage.getItem('crimsonfin.prefs')).subtitleLanguage === 'en'));
+
+    check('the Home synopsis switches back to English', await evaluate(() =>
+      document.querySelector('.spotlight .synopsis')?.textContent.startsWith('A ferry inspector')));
 
     // Home
     const rows = await evaluate(() => [...document.querySelectorAll('.row h2')].map(h => h.textContent.trim()));
@@ -188,7 +193,15 @@ async function run(mode, executablePath) {
     await wait(1500);
     check('English mode uses the localized Jellyfin name', await evaluate(() => document.querySelector('.details h1')?.textContent === 'Northbound'));
     check('series page lists episodes', await evaluate(() => document.querySelectorAll('.episode').length) > 0);
+    const descriptions = async (series, episode) => evaluate((series, episode) =>
+      document.querySelector('.details .synopsis')?.textContent.startsWith(series) &&
+      document.querySelector('.episode .ep-text small')?.textContent.startsWith(episode), series, episode);
+    check('show and episode descriptions are English', await descriptions('A night train', 'A conductor'));
+    await page.click(languageSwitch);
+    check('show and episode descriptions switch to Romanian', await descriptions('Un tren', 'Controlorul'));
     await shot('11-details');
+    await page.click(languageSwitch);
+
     await evaluate(() => document.querySelector('.episode-menu')?.click()); await wait(400);
     const items = await evaluate(() => [...document.querySelectorAll('.card-menu-panel button')].map(b => b.textContent.trim()));
     check('episode menu has no dead "Go to series"', items.length > 0 && !items.some(t => t.includes('Go to series')), JSON.stringify(items));
@@ -266,6 +279,7 @@ async function run(mode, executablePath) {
     const styledUrl = new URL((await styledRequest).url());
     check('Auto selects the default styled subtitle and asks Jellyfin to render it',
       styledUrl.searchParams.get('SubtitleMethod') === 'Encode' && await cc() === 'true');
+    check('Auto requests Japanese playback even with English listed first', styledUrl.searchParams.get('AudioStreamIndex') === '2');
     check('styled subtitles do not create a duplicate WebVTT track', await evaluate(() => !document.querySelector('video track')));
     const offRequest = page.waitForRequest(req => {
       const url = new URL(req.url());
@@ -274,6 +288,15 @@ async function run(mode, executablePath) {
     await page.keyboard.press('c');
     await offRequest;
     check('C turns styled subtitles off for the same episode', await cc() === 'false');
+    await page.click(optionsButton);
+    const englishRequest = page.waitForRequest(req => {
+      const url = new URL(req.url());
+      return url.pathname === styledUrl.pathname && url.searchParams.get('AudioStreamIndex') === '1';
+    });
+    await page.select('.player-panel .field select', '1');
+    await englishRequest;
+    check('English audio can be selected independently', await evaluate(() =>
+      document.querySelector('.player-panel .field select')?.value === '1'));
 
 
     check('no JavaScript errors', pageErrors.length === 0, pageErrors.join(' | '));

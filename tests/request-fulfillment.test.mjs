@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { createRequestFulfillment, chooseExactRelease, initRequestJobs, searchTerm } from '../server/request-fulfillment.mjs';
+import { createRequestFulfillment, chooseExactRelease, chooseDubbedRelease, initRequestJobs, searchTerm } from '../server/request-fulfillment.mjs';
 
 const enc = v => {
  if(typeof v === 'number') return Buffer.from('i'+v+'e');
@@ -15,7 +15,7 @@ const info=enc({info:{name:release,files:[
  {length:1000000,path:['Lupin.2021.S03E01.mkv']},
  {length:1000000,path:['Lupin.2021.S03E02.mkv']}
  ],'piece length':16384,pieces:Buffer.alloc(20)}});
-function fixture(requestTitle=title,kind='series',torrentBytes=info) {
+function fixture(requestTitle=title,kind='series',torrentBytes=info, alternate) {
  const db=new DatabaseSync(':memory:');
  db.exec('CREATE TABLE requests (id TEXT PRIMARY KEY,title TEXT,kind TEXT,status TEXT,year INTEGER,notes TEXT,created_at INTEGER,user_id TEXT,user_name TEXT,updated_at INTEGER)');
  db.prepare('INSERT INTO requests VALUES (?,?,?,?,?,?,?,?,?,?)').run('requested-item',requestTitle,kind,'approved',null,'',Date.now(),'requester','Friend',Date.now());
@@ -23,7 +23,8 @@ function fixture(requestTitle=title,kind='series',torrentBytes=info) {
  const attempts=[];let calls=0;
  const filelist={
   search:async(query,userId)=>{attempts.push(['search',query,userId]);return {
-   source:'api',results:[{id:'980045',name:release,downloadable:true,seeders:30,size:'52696943461'}]}},
+   source:'api',results:query === 'tt2531336' && alternate ? [alternate] :
+    [{id:'980045',name:release,downloadable:true,seeders:30,size:'52696943461',imdb:'tt2531336'}]} },
   torrentFor:async()=>torrentBytes
  };
  const downloadManager={
@@ -32,7 +33,9 @@ function fixture(requestTitle=title,kind='series',torrentBytes=info) {
    return {queued:true,drive:'ADATA',folder:'/mnt/ADATA/Shows/Lupin 2021/Season 03'};
   }
  };
- const service=createRequestFulfillment({db,filelist,downloadManager});
+ const service=createRequestFulfillment({db,filelist,downloadManager,
+  lookupOriginalLanguage: alternate ? async ()=> 'fr' : undefined
+ });
  return {db,service,attempts,getCalls:()=>calls};
 }
 test('Exactly matching punctuation variants choose one release and skip ambiguous pairs',()=>{
@@ -162,4 +165,37 @@ test('concurrent manual selections and automatic processing queue one torrent', 
    assert.equal(service.get('requested-item').state,'queued');
    assert.equal(getCalls(),1);
  } finally { db.close(); }
+});
+
+const dubbed = {
+ id:'980046',name:'Lupin.2021.S03.2160p.NF.WEB-DL.Dual.Audio.French.English.H.265-GRACE',
+ imdb:'tt2531336',downloadable:true,seeders:10,size:'52696943461'
+};
+
+test('the optional dub must preserve identity, scope, quality, edition and explicitly list both audio languages', () => {
+ const original = {name:release,imdb:'tt2531336'};
+ const wrong = [
+  {...dubbed,name:dubbed.name.replace('S03','S02')},
+  {...dubbed,name:dubbed.name.replace('S03','S03E01')},
+  {...dubbed,name:dubbed.name.replace('2160p','1080p')},
+  {...dubbed,name:dubbed.name.replace('English','English.Subs')},
+  {...dubbed,name:dubbed.name.replace('French','Italian')},
+  {...dubbed,imdb:'tt0000000'},
+  {...dubbed,seeders:0}
+ ];
+ assert.equal(chooseDubbedRelease(original,{results:wrong},'fr'),null);
+ assert.equal(chooseDubbedRelease(original,{results:[dubbed]},'en'),null);
+ assert.equal(chooseDubbedRelease(original,{results:[...wrong,dubbed]},'fr'),dubbed);
+});
+
+test('approved search queues a matching dual-audio release once, with the original search as fallback', async () => {
+ for (const [alternate,id] of [[dubbed,'980046'],[{...dubbed,name:dubbed.name.replace('English','German')},'980045']]) {
+   const f=fixture(title,'series',info,alternate);
+   try {
+     const outcome=await f.service.process('requested-item','admin');
+     assert.equal(outcome.state,'queued');
+     assert.equal(outcome.release_id,id);
+     assert.equal(f.getCalls(),1);
+   } finally { f.db.close(); }
+ }
 });

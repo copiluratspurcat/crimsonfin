@@ -36,7 +36,9 @@ const aliases: Record<string, string[]> = {
 export function languageKey(value?: string) {
   const v = (value || '').trim().toLowerCase().replace(/_/g, '-');
   const base = v.split('-')[0];
-  return Object.keys(aliases).find(k => aliases[k].includes(base)) || v;
+  const known = Object.keys(aliases).find(k => aliases[k].includes(base));
+  if (known) return known;
+  try { return new Intl.Locale(v).language; } catch { return v; }
 }
 export const subtitleLanguages: [string, string][] = [
   ['ro', 'Romanian'], ['en', 'English'], ['fr', 'French'], ['de', 'German'], ['es', 'Spanish'], ['it', 'Italian'],

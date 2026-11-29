@@ -12,6 +12,46 @@ export function chooseExactRelease(request, result) {
   const exact=(result?.results||[]).filter(r=>r.downloadable && normal(r.name)===wanted && r.seeders!==0);
   return exact.length===1 ? exact[0] : null;
 }
+const imdbId = value => String(value || '').match(/^(?:https:\/\/(?:www\.)?imdb\.com\/title\/)?(tt\d{6,10})(?:\/?(?:[?#].*)?)$/i)?.[1].toLowerCase();
+const labels = new Intl.DisplayNames('en', { type: 'language', fallback: 'none' });
+const audioTokens = value => String(value).toLowerCase().match(/[a-z]+/g) || [];
+const english = new Set(['en', 'eng', 'english']);
+const editions = /\b(?:extended|unrated|theatrical|remastered|imax|criterion|directors[. _-]*cut|repack\d?|proper)\b/gi;
+
+function audioDetails(release) {
+  // The release's title, year and episode range precede the quality label.
+  const match = release.name.match(/^(.+?)[. _-](\d{3,4}[pi])(?=[. _-]|$)(.*)$/i);
+  if (!match) return null;
+  const [, prefix, quality, suffix] = match;
+  const edition = (release.name.match(editions) || []).map(normal).sort().join('/');
+  return { scope: normal(prefix.replace(/^\[[^\]]+\]\s*/, '')), quality: quality.toLowerCase(), edition, suffix };
+}
+
+export function chooseDubbedRelease(reference, result, originalLanguage) {
+  const id = imdbId(reference.imdb);
+  const wanted = audioDetails(reference);
+  if (!id || !wanted || !/^[a-z]{2,3}$/.test(originalLanguage || '') || originalLanguage === 'en') return null;
+  const originalTokens = audioTokens(labels.of(originalLanguage) || '');
+  const hasBoth = release => {
+    if (imdbId(release.imdb) !== id) return false;
+    const actual = audioDetails(release);
+    if (!actual || actual.scope !== wanted.scope || actual.quality !== wanted.quality || actual.edition !== wanted.edition) return false;
+    const tokens = audioTokens(actual.suffix);
+    const hasOriginal = tokens.some(token => {
+      if (originalTokens.includes(token) || token === originalLanguage) return true;
+      if (token.length !== 3) return false;
+      try { return new Intl.Locale(token).language === originalLanguage; } catch { return false; }
+    });
+    // Require positive language evidence and an explicit audio label. “Multi”
+    // alone can mean subtitles or a pair of languages other than English.
+    return hasOriginal && tokens.some(token => english.has(token)) &&
+      /\bdual[. _-]*audio\b/i.test(actual.suffix) && !/\b(?:subbed|hardsub(?:bed)?|subs?|subtitles)\b/i.test(actual.suffix);
+  };
+  if (hasBoth(reference)) return reference;
+  return (result?.results || []).filter(release => release.downloadable && release.seeders > 0 && hasBoth(release))
+    .sort((a, b) => b.seeders - a.seeders)[0] || null;
+}
+
 export function searchTerm(request) {
   const title=String(request.title||'').trim();
   // FileList's name index supports full release names; use a broad fallback
@@ -36,7 +76,7 @@ export function initRequestJobs(db){
     updated_at INTEGER NOT NULL
   )`);
 }
-export function createRequestFulfillment({db,filelist,downloadManager}){
+export function createRequestFulfillment({db,filelist,downloadManager,lookupOriginalLanguage}){
   const find=id=>db.prepare('SELECT * FROM requests WHERE id = ?').get(id);
   const get=id=>db.prepare('SELECT * FROM request_jobs WHERE request_id = ?').get(id);
   const save=(id,fields)=>{
@@ -120,6 +160,30 @@ export function createRequestFulfillment({db,filelist,downloadManager}){
       if(!selected){
         return save(requestId,{state:'needs_review',
           detail:options?.results?.length?'Several or no exact release matches; select a release below.':'No matching release found on FileList. Try searching manually.'});
+      }
+      let dubbed = null;
+      const id = imdbId(selected.imdb);
+      // Only consider a dub when an exact release anchors the existing approval.
+      // An unconfirmed match or provider failure keeps the approved release.
+      if (lookupOriginalLanguage && id && audioDetails(selected)) {
+        try {
+          const original = await lookupOriginalLanguage(id, request.kind);
+          if (original && original !== 'en') {
+            dubbed = chooseDubbedRelease(selected, options, original);
+            if (!dubbed) {
+              const related = await filelist.search(id, userId);
+              dubbed = chooseDubbedRelease(selected, related, original);
+              if (dubbed && dubbed.id !== selected.id) {
+                options = { ...options, results: [...options.results, dubbed] };
+              }
+            }
+          }
+        } catch { /* An optional lookup must not block the approved release. */ }
+      }
+      if (dubbed && dubbed.id !== selected.id) {
+        save(requestId,{state:'searching',release_id:dubbed.id,release_name:dubbed.name});
+        const outcome = await queue(requestId,userId,dubbed.id,options);
+        if (outcome.state !== 'needs_review') return outcome;
       }
       // Mark the specific torrent while starting to prevent concurrent approval races.
       save(requestId,{state:'searching',release_id:selected.id,release_name:selected.name});

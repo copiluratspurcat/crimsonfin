@@ -76,7 +76,8 @@ export function createMockServer({ dist = path.join(ROOT, 'dist'), art = path.jo
       { hash: 'a'.repeat(40), name: 'Dune.Part.Two.2024.2160p.WEB-DL', state: 'downloading', progress: 64.2, sizeBytes: 21.6 * GB, downloadedBytes: 13.9 * GB, remainingBytes: 7.7 * GB, downloadSpeedBytes: 12.4 * 1024 ** 2, uploadSpeedBytes: 1.1 * 1024 ** 2, etaSeconds: 480, drive: 'ADATA', folder: '/mnt/ADATA/Movies', seeding: false },
       { hash: 'b'.repeat(40), name: 'Severance.S02.1080p.WEB-DL', state: 'queuedDL', progress: 0, sizeBytes: 18.3 * GB, downloadedBytes: 0, remainingBytes: 18.3 * GB, downloadSpeedBytes: 0, uploadSpeedBytes: 0, etaSeconds: null, drive: 'WD Red', folder: '/mnt/WD/Shows', seeding: false }] };
   const details = item => ({ ...item, MediaSources: [{ Id: id(999), MediaStreams: [
-    { Type: 'Video', DisplayTitle: '4K HDR · HEVC' }, { Type: 'Audio', DisplayTitle: 'English 5.1' }, { Type: 'Audio', DisplayTitle: 'Romanian 2.0' },
+    { Type: 'Video', DisplayTitle: '4K HDR · HEVC' }, { Type: 'Audio', DisplayTitle: 'English 5.1', Language: 'eng', Index: 1 },
+    { Type: 'Audio', DisplayTitle: 'Japanese 2.0', Language: 'jpn', Index: 2 },
     { Type: 'Subtitle', DisplayTitle: 'Romanian', Index: 3, Language: 'rum', Codec: 'srt' }, { Type: 'Subtitle', DisplayTitle: 'English', Index: 4, Language: 'eng', Codec: 'srt' },
     { Type: 'Subtitle', DisplayTitle: 'English backup', Index: 5, Language: 'en-US', Codec: 'srt' },
     ...(item.Id === id(203) ? [{ Type: 'Subtitle', DisplayTitle: 'English styled', Index: 7, Language: 'eng', Codec: 'ass', IsDefault: true }] : [])
@@ -121,7 +122,13 @@ export function createMockServer({ dist = path.join(ROOT, 'dist'), art = path.jo
     if (p === '/api/search') { const q = (url.searchParams.get('q') || '').toLowerCase(); return json(res, 200, page([...movies, ...series].filter(i => i.Name.toLowerCase().includes(q)))); }
     let m;
     if ((m = p.match(/^\/api\/items\/(\w+)\/titles$/))) {
-      return json(res, 200, m[1] === movies[0].Id ? { en: movies[0].Name, ro: 'Portul noaptea' } : {});
+      const localized = {
+        [movies[0].Id]: { en: movies[0].Name, ro: 'Portul noaptea', originalLanguage: 'en',
+          overviews: { en: movies[0].Overview, ro: 'Un inspector se întoarce în port.' } },
+        [series[0].Id]: { originalLanguage: 'ja', overviews: { en: series[0].Overview, ro: 'Un tren de noapte pleacă din București.' } },
+        [episodes[0].Id]: { overviews: { en: episodes[0].Overview, ro: 'Controlorul găsește un compartiment ascuns.' } }
+      };
+      return json(res, 200, localized[m[1]] || {});
     }
     if ((m = p.match(/^\/api\/items\/(\w+)\/segments$/))) return json(res, 200, { intro: { start: 0, end: 75 }, credits: { start: 3000, end: 3300 } });
     if ((m = p.match(/^\/api\/items\/(\w+)\/(played|progress|favorite)$/))) {
