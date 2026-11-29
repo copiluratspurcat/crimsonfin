@@ -14,6 +14,7 @@ import { createFilelistService } from './filelist-service.mjs';
 import { createDownloadManager } from './download-manager.mjs';
 import { initRequestJobs, createRequestFulfillment } from './request-fulfillment.mjs';
 
+import { createDubAudio } from './dub-audio.mjs';
 import { createSubtitleSync } from './subtitle-sync.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -202,6 +203,7 @@ export function createAppServer(options = {}) {
     } : undefined
   });
   const subtitleSync = createSubtitleSync(env);
+  const dubAudio = createDubAudio({ env, fetchImpl });
   let lastDownloadSync = 0;
 
   async function jellyfin(relative, session, init = {}) {
@@ -499,8 +501,14 @@ export function createAppServer(options = {}) {
           return json(res, 200, await titleTranslations(item, series));
         }
         const item = pathname.match(/^\/api\/items\/([\w-]+)$/);
-        if (item && req.method === 'GET') return json(res, 200,
-          await jellyfin(`/Users/${user.userId}/Items/${safeId(item[1])}?Fields=Overview,Genres,People,MediaSources,MediaStreams,OriginalTitle`, user));
+        if (item && req.method === 'GET') {
+          const fields = 'Overview,Genres,People,MediaSources,MediaStreams,OriginalTitle' + (dubAudio ? ',ProviderIds,Path' : '');
+          const detail = await jellyfin(`/Users/${user.userId}/Items/${safeId(item[1])}?Fields=${fields}`, user);
+          if (!dubAudio) return json(res, 200, detail);
+          dubAudio.enqueue(detail);
+          const { Path: _path, ProviderIds: _providerIds, ...display } = detail;
+          return json(res, 200, display);
+        }
         const seasons = pathname.match(/^\/api\/series\/([\w-]+)\/seasons$/);
         if (seasons && req.method === 'GET') return json(res, 200,
           await jellyfin(`/Shows/${safeId(seasons[1])}/Seasons?UserId=${encodeURIComponent(user.userId)}`, user));
@@ -789,6 +797,15 @@ export function createAppServer(options = {}) {
     const timer = setInterval(forceDownloads, 15_000);
     timer.unref();
     server.on('close', () => clearInterval(timer));
+  }
+  if (dubAudio) {
+    const syncDubs = () => void dubAudio.scanRecent().catch(() => {});
+    server.on('listening', syncDubs);
+    const scan = setInterval(syncDubs, 30 * 60_000);
+    const queue = setInterval(() => void dubAudio.processQueue().catch(() => {}), 30_000);
+    scan.unref();
+    queue.unref();
+    server.on('close', () => { clearInterval(scan); clearInterval(queue); });
   }
   return { server, db };
 }
