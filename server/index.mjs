@@ -189,7 +189,18 @@ export function createAppServer(options = {}) {
   const titleTranslations = createTitleTranslations(titleToken, fetchImpl);
   const downloadManager = createDownloadManager({ env, fetchImpl });
   const filelist = createFilelistService({ env, db, crypto: crypt, downloadManager, fetchImpl });
-  const requestsFlow = createRequestFulfillment({ db, filelist, downloadManager });
+  const requestsFlow = createRequestFulfillment({ db, filelist, downloadManager,
+    lookupOriginalLanguage: titleToken ? async (imdb, kind) => {
+      const response = await fetchImpl(`https://api.themoviedb.org/3/find/${imdb}?external_source=imdb_id`, {
+        headers: { authorization: `Bearer ${titleToken}`, accept: 'application/json' },
+        redirect: 'error', signal: AbortSignal.timeout(4000)
+      });
+      if (!response.ok) return null;
+      const result = (await response.json())[kind === 'movie' ? 'movie_results' : 'tv_results'];
+      const language = result?.length === 1 ? result[0]?.original_language : null;
+      return /^[a-z]{2,3}$/.test(language || '') ? language : null;
+    } : undefined
+  });
   const subtitleSync = createSubtitleSync(env);
   let lastDownloadSync = 0;
 
@@ -482,7 +493,10 @@ export function createAppServer(options = {}) {
           if (!titleToken) return json(res, 200, {});
           const id = safeId(titleItem[1]);
           const item = await jellyfin(`/Users/${user.userId}/Items/${id}?Fields=ProviderIds`, user);
-          return json(res, 200, await titleTranslations(item));
+          const series = item.Type === 'Episode' && item.SeriesId
+            ? await jellyfin(`/Users/${user.userId}/Items/${safeId(item.SeriesId)}?Fields=ProviderIds`, user)
+            : undefined;
+          return json(res, 200, await titleTranslations(item, series));
         }
         const item = pathname.match(/^\/api\/items\/([\w-]+)$/);
         if (item && req.method === 'GET') return json(res, 200,
