@@ -544,7 +544,7 @@ export function createAppServer(options = {}) {
                 const start = ticks(chapter.StartPositionTicks);
                 const next = ticks(ordered[index + 1]?.StartPositionTicks);
                 if (/^(intro|introduction|opening|opening credits)( start)?$/.test(name)) found.intro ||= span(start, next);
-                if (/^(outro|credits|end credits|closing credits)( start)?$/.test(name)) {
+                if (/^(outro|credits|end credits|closing credits|ending|ending credits)( start)?$/.test(name)) {
                   found.credits ||= span(start, next, true);
                 }
               }

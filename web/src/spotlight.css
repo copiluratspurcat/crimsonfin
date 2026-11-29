@@ -464,7 +464,7 @@ main#content { min-height: 100vh; }
 html:has(.player) { overflow: hidden; }
 .player { position: fixed; inset: 0; z-index: 100; background: #000; }
 .player-screen { position: absolute; inset: 0; background: #000; }
-.player-screen:fullscreen, .player-screen.is-fullscreen { position: fixed; inset: 0; z-index: 2; }
+.player-screen.is-fullscreen { position: fixed; inset: 0; z-index: 2; }
 .player video { position: absolute; inset: 0; margin: auto; width: var(--picture-width, 100%); height: var(--picture-height, 100%); object-fit: contain; display: block; }
 .player video::cue { background: rgb(0 0 0 / .8); color: #fff; font-family: 'Archivo Variable', Archivo, sans-serif; font-weight: 500; font-size: clamp(12px, calc(var(--caption-base, min(2.6vw, 3.6vh)) * var(--caption-scale, 1)), var(--caption-max, 46px)); line-height: 1.25; }
 .player.idle { cursor: none; }
