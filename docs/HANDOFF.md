@@ -12,6 +12,19 @@ the server updater tracks the latest stable GitHub Release. Verify the published
 tag and update assets, the deployed gateway version, and the public health
 endpoint before reporting success.
 
+## Release 2.5.26
+
+The marker endpoint reads both timestamp formats from Intro Skipper, preserves
+a detected opening at zero, and continues checking chapters when an optional
+provider is temporarily unavailable. Chapter fallback recognizes title sequences
+and common opening and ending labels across the library.
+
+Intro Skipper 1.10.11.24 was introduced on hoesmad for Jellyfin 10.11.11.
+The daily scan and automatic analysis cover openings and credits, including
+first episodes and specials. The first run was started for the full library.
+BAKI's “Begin! The Centennial Tournament” had no available metadata markers
+before the scan and received both a detected opening and end credits.
+
 ## Release 2.5.25
 
 The optional standalone English dub importer writes one audio-only sidecar

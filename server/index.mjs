@@ -535,9 +535,15 @@ export function createAppServer(options = {}) {
             return Number.isFinite(end) && end > start ? { start, end } : null;
           };
           const ticks = value => value == null ? null : Number(value) / 1e7;
+          const pluginSpan = (segment, openEnded = false) => {
+            if (!segment || segment.Valid === false) return null;
+            const start = segment.Start ?? segment.IntroStart;
+            const end = segment.End ?? segment.IntroEnd;
+            return span(start == null ? null : Number(start), end == null ? null : Number(end), openEnded);
+          };
           const optional = async relative => {
             try { return await jellyfin(relative, user); }
-            catch (error) { if (![403, 404].includes(error?.status)) throw error; return null; }
+            catch (error) { if (![403, 404, 502].includes(error?.status)) throw error; return null; }
           };
           const found = { intro: null, credits: null };
           for (const segmentId of new Set([sourceId, id])) {
@@ -551,8 +557,8 @@ export function createAppServer(options = {}) {
           }
           if (!found.intro || !found.credits) {
             const plugin = await optional(`/Episode/${id}/IntroSkipperSegments`);
-            found.intro ||= span(Number(plugin?.Introduction?.IntroStart), Number(plugin?.Introduction?.IntroEnd));
-            found.credits ||= span(Number(plugin?.Credits?.IntroStart), plugin?.Credits?.IntroEnd == null ? null : Number(plugin.Credits.IntroEnd), true);
+            found.intro ||= pluginSpan(plugin?.Introduction);
+            found.credits ||= pluginSpan(plugin?.Credits, true);
           }
           if (!found.intro || !found.credits) {
             const item = await optional(`/Users/${user.userId}/Items/${id}?Fields=Chapters,MediaSources`);
@@ -565,8 +571,10 @@ export function createAppServer(options = {}) {
                 const name = String(chapter.Name || '').trim().toLowerCase();
                 const start = ticks(chapter.StartPositionTicks);
                 const next = ticks(ordered[index + 1]?.StartPositionTicks);
-                if (/^(intro|introduction|opening|opening credits)( start)?$/.test(name)) found.intro ||= span(start, next);
-                if (/^(outro|credits|end credits|closing credits|ending|ending credits)( start)?$/.test(name)) {
+                if (/^(intro(?:duction)?|op(?:\s*\d{1,2})?|opening(?: (?:theme|credits|sequence|titles))?|(?:main )?title sequence)( start)?(?:\s*[,/]\s*title sequence)?$/.test(name)) {
+                  found.intro ||= span(start, next);
+                }
+                if (/^(outro|ed(?:\s*\d{1,2})?|ending(?: (?:credits|theme|sequence))?|(?:(?:end|closing|final) )?credits?(?: roll)?|end titles)( start)?$/.test(name)) {
                   found.credits ||= span(start, next, true);
                 }
               }

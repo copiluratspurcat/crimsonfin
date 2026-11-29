@@ -59,6 +59,17 @@ function upstream(isRevoked = () => false, policy = name => name === 'admin', re
         { Type: 'Outro', StartTicks: 2700e7 }] }));
       return;
     }
+
+    if (p.pathname === '/MediaSegments/' + later.Id) { res.writeHead(503); res.end(); return; }
+    if (p.pathname === '/Episode/' + earlier.Id + '/IntroSkipperSegments') {
+      res.end(JSON.stringify({ Introduction: { Start: 0, End: 100.1, Valid: true },
+        Credits: { IntroStart: 1236, IntroEnd: 1327 } }));
+      return;
+    }
+    if (p.pathname === '/Episode/' + later.Id + '/IntroSkipperSegments') {
+      res.end(JSON.stringify({ Introduction: { Start: 0, End: 10, Valid: false }, Credits: { Start: null, End: null } }));
+      return;
+    }
     if (p.pathname.startsWith('/MediaSegments/') || p.pathname.includes('/IntroSkipperSegments')) { res.writeHead(404); res.end(); return; }
     if (p.pathname === '/Genres') { res.end(JSON.stringify({ Items: [{ Name: 'Drama' }, { Name: 'Comedie' }] })); return; }
     if (p.pathname.endsWith('/Items/Resume')) { res.end(JSON.stringify({ Items: resumeItems(), TotalRecordCount: 1 })); return; }
@@ -68,7 +79,7 @@ function upstream(isRevoked = () => false, policy = name => name === 'admin', re
     }
     if (p.pathname.endsWith('/Items/' + later.Id) && p.searchParams.get('Fields')?.includes('Chapters')) {
       res.end(JSON.stringify({ Chapters: [
-        { Name: 'Intro Start', StartPositionTicks: 0 }, { Name: 'Intro End', StartPositionTicks: 46e7 },
+        { Name: 'Opening Credits, Title Sequence', StartPositionTicks: 0 }, { Name: 'Part A', StartPositionTicks: 46e7 },
         { Name: 'Ending', StartPositionTicks: 1236.04e7 },
         { Name: 'Netflix Outro', StartPositionTicks: 1327.13e7 }
       ] }));
@@ -121,6 +132,9 @@ test('login uses per-user token, encrypted storage, cookies, and authorization b
     { intro: { start: 12, end: 92 }, credits: { start: 2500, end: 2600 } });
   assert.deepEqual(await (await request(`/api/items/${later.Id}/segments`, cookie)).json(),
     { intro: { start: 0, end: 46 }, credits: { start: 1236.04, end: 1327.13 } });
+
+  assert.deepEqual(await (await request(`/api/items/${earlier.Id}/segments`, cookie)).json(),
+    { intro: { start: 0, end: 100.1 }, credits: { start: 1236, end: 1327 } });
   const record = gateway.db.prepare('SELECT token_enc FROM sessions LIMIT 1').get();
   assert.doesNotMatch(record.token_enc, /jellyfin-private-token-123/);
   assert.equal((await request('/api/admin/status', cookie)).status, 403);
