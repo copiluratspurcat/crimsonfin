@@ -69,7 +69,8 @@ function upstream(isRevoked = () => false, policy = name => name === 'admin', re
     if (p.pathname.endsWith('/Items/' + later.Id) && p.searchParams.get('Fields')?.includes('Chapters')) {
       res.end(JSON.stringify({ Chapters: [
         { Name: 'Intro Start', StartPositionTicks: 0 }, { Name: 'Intro End', StartPositionTicks: 46e7 },
-        { Name: 'End credits', StartPositionTicks: 2013e7 }
+        { Name: 'Ending', StartPositionTicks: 1236.04e7 },
+        { Name: 'Netflix Outro', StartPositionTicks: 1327.13e7 }
       ] }));
       return;
     }
@@ -119,7 +120,7 @@ test('login uses per-user token, encrypted storage, cookies, and authorization b
   assert.deepEqual(await (await request(`/api/items/${VIDEO}/segments?sourceId=${later.Id}`, cookie)).json(),
     { intro: { start: 12, end: 92 }, credits: { start: 2500, end: 2600 } });
   assert.deepEqual(await (await request(`/api/items/${later.Id}/segments`, cookie)).json(),
-    { intro: { start: 0, end: 46 }, credits: { start: 2013, end: null } });
+    { intro: { start: 0, end: 46 }, credits: { start: 1236.04, end: 1327.13 } });
   const record = gateway.db.prepare('SELECT token_enc FROM sessions LIMIT 1').get();
   assert.doesNotMatch(record.token_enc, /jellyfin-private-token-123/);
   assert.equal((await request('/api/admin/status', cookie)).status, 403);

@@ -241,9 +241,20 @@ async function run(mode, executablePath) {
     // TV: the remote should land on "Next episode". PC: focus must not move (Space would start it).
     check(tv ? 'Up next focuses Next episode on TV' : 'Up next leaves keyboard focus alone', focusStayed);
     await shot('13-up-next');
+    const fullscreenButton = '[aria-label="Fullscreen (F)"]';
+    const exitFullscreenButton = '[aria-label="Exit fullscreen (F)"]';
+    await page.click(fullscreenButton);
+    await page.waitForSelector(exitFullscreenButton);
+    const fullscreenElement = await page.evaluateHandle(() => document.fullscreenElement);
+    if (!tv) check('PC enters browser fullscreen', await evaluate(() => !!document.fullscreenElement));
     await page.click('.up-next .primary');
     await page.waitForFunction(() => !!document.querySelector('.player-title small')?.textContent.includes('Border at Night'));
-    check('Next episode starts the following episode', await evaluate(() => !!document.querySelector('.player-title small')?.textContent.includes('Border at Night')));
+    check('Next episode starts the following episode in fullscreen', await evaluate((button, previous) =>
+      !!document.querySelector(button) && document.fullscreenElement === previous, exitFullscreenButton, fullscreenElement));
+    await fullscreenElement.dispose();
+    await page.click(exitFullscreenButton);
+    await page.waitForSelector(fullscreenButton);
+    check('fullscreen can still be exited after advancing', await evaluate(() => !document.fullscreenElement));
 
     check('no JavaScript errors', pageErrors.length === 0, pageErrors.join(' | '));
   } catch (error) {

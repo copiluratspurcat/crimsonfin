@@ -51,7 +51,63 @@ declare global {
   }
 }
 
-export function Player({ item, onClose, onNext }: { item: PlayerItem; onClose: () => void; onNext?: (next: PlayerItem) => void }) {
+type PlayerProps = { item: PlayerItem; onClose: () => void; onNext?: (next: PlayerItem) => void };
+
+export function Player(props: PlayerProps) {
+  const fullscreenRef = useRef<HTMLDivElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const windowFullscreenRef = useRef(false);
+
+  const toggleFullscreen = useCallback(async () => {
+    const screen = fullscreenRef.current;
+    if (!screen) return;
+    if (document.fullscreenElement === screen) {
+      await document.exitFullscreen();
+      return;
+    }
+
+    const desktop = window.crimsonfinFullscreen;
+    if (!windowFullscreenRef.current && !desktop && !isTv && !/Electron\//i.test(navigator.userAgent)) {
+      try {
+        await screen.requestFullscreen();
+        return;
+      } catch {
+        // A browser embedding policy can block native fullscreen.
+      }
+    }
+    const enabled = !windowFullscreenRef.current;
+    windowFullscreenRef.current = enabled;
+    setFullscreen(enabled);
+    await desktop?.set(enabled).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setFullscreen(windowFullscreenRef.current || document.fullscreenElement === fullscreenRef.current);
+    };
+    const desktop = window.crimsonfinFullscreen;
+    const unsubscribe = desktop?.onExit(() => {
+      windowFullscreenRef.current = false;
+      setFullscreen(false);
+    });
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      unsubscribe?.();
+      if (windowFullscreenRef.current) void desktop?.set(false).catch(() => {});
+    };
+  }, []);
+
+  // Keep the fullscreen element mounted while the episode's playback state resets.
+  return <div ref={fullscreenRef}>
+    <EpisodePlayer key={props.item.Id} {...props} fullscreen={fullscreen} toggleFullscreen={toggleFullscreen} />
+  </div>;
+}
+
+function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: PlayerProps & {
+  fullscreen: boolean;
+  toggleFullscreen: () => Promise<void>;
+}) {
   const mediaTitle = useMediaTitle(item);
   const prefs = usePrefs();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -62,8 +118,6 @@ export function Player({ item, onClose, onNext }: { item: PlayerItem; onClose: (
   const [canRetry, setCanRetry] = useState(false);
   const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [fullscreen, setFullscreen] = useState(false);
-  const windowFullscreenRef = useRef(false);
   const [quality, setQuality] = useState(12_000_000);
   const [audioChoice, setAudioChoice] = useState('auto');
   const [subtitleChoice, setSubtitleChoice] = useState('auto');
@@ -259,46 +313,6 @@ export function Player({ item, onClose, onNext }: { item: PlayerItem; onClose: (
   function chooseAudio(value: string) {
     setAudioChoice(value);
   }
-
-  const toggleFullscreen = useCallback(async () => {
-    const screen = screenRef.current;
-    if (!screen) return;
-    if (document.fullscreenElement === screen) {
-      await document.exitFullscreen();
-      return;
-    }
-
-    const desktop = window.crimsonfinFullscreen;
-    if (!windowFullscreenRef.current && !desktop && !isTv && !/Electron\//i.test(navigator.userAgent)) {
-      try {
-        await screen.requestFullscreen();
-        return;
-      } catch {
-        // A browser embedding policy can block native fullscreen.
-      }
-    }
-    const enabled = !windowFullscreenRef.current;
-    windowFullscreenRef.current = enabled;
-    setFullscreen(enabled);
-    await desktop?.set(enabled).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    const onFullscreenChange = () => {
-      setFullscreen(windowFullscreenRef.current || document.fullscreenElement === screenRef.current);
-    };
-    const desktop = window.crimsonfinFullscreen;
-    const unsubscribe = desktop?.onExit(() => {
-      windowFullscreenRef.current = false;
-      setFullscreen(false);
-    });
-    document.addEventListener('fullscreenchange', onFullscreenChange);
-    return () => {
-      document.removeEventListener('fullscreenchange', onFullscreenChange);
-      unsubscribe?.();
-      if (windowFullscreenRef.current) void desktop?.set(false).catch(() => {});
-    };
-  }, []);
 
   useEffect(() => {
     if (!source?.Id) return;
@@ -497,7 +511,7 @@ export function Player({ item, onClose, onNext }: { item: PlayerItem; onClose: (
       if (e.key === 'Escape') {
         if (e.repeat) { e.preventDefault(); return; }
         if (e.defaultPrevented) return;
-        if (windowFullscreenRef.current || document.fullscreenElement === screenRef.current) {
+        if (fullscreen) {
           e.preventDefault();
           void toggleFullscreen();
           return;

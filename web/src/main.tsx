@@ -154,7 +154,7 @@ function App() {
         {(tab === 'settings' || tab === 'downloads' || tab === 'admin') && <SettingsPage user={user} tab={tab} onTab={goTab} onSignOut={() => logout.mutate()} />}
       </Suspense>}
     </main>
-    {playing && <PlayerBoundary key={playing.Id} onClose={closePlayer}>
+    {playing && <PlayerBoundary onClose={closePlayer}>
       <Suspense fallback={<PlayerFallback onClose={closePlayer} />}>
         <Player item={playing} onNext={next => setPlaying(next as Item)} onClose={closePlayer} />
       </Suspense>

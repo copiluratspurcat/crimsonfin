@@ -1,6 +1,6 @@
 # Handoff: current state of work
 
-_Last updated: 2026-11-28. Update this file at the end of every work session (see `AGENTS.md`)._
+_Last updated: 2026-11-29. Update this file at the end of every work session (see `AGENTS.md`)._
 
 ## Release and deployment
 
@@ -11,6 +11,16 @@ hoesmad as soon as verification passes. Main triggers the release workflow and
 the server updater tracks the latest stable GitHub Release. Verify the published
 tag and update assets, the deployed gateway version, and the public health
 endpoint before reporting success.
+
+## Release 2.5.22
+
+The chapter fallback recognizes `Ending` and `Ending Credits`. Jellyfin
+reports `Ending` at 20:36.04 for BAKI's “The Real Attack” and the next
+chapter at 22:07.13, so Skip outro uses that range. Episode changes keep
+the fullscreen element and desktop window state while resetting playback.
+Verified with the gateway and Chromium suites and the native Electron window
+on Linux. The Windows installation and playback of the real file in the
+player were not exercised.
 
 ## Release 2.5.21
 
