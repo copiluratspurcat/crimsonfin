@@ -25,7 +25,8 @@ type PlayerItem = { Id: string; Name: string; OriginalTitle?: string; Type?: str
 type Segments = { intro: { start: number; end: number } | null; credits: { start: number; end: number | null } | null };
 type Details = PlayerItem & { MediaSources?: MediaSource[]; RunTimeTicks?: number; IndexNumberEnd?: number };
 const ROMANIAN = new Set(['ron', 'rum', 'ro', 'ro-ro']);
-const TEXT_SUBS = new Set(['subrip', 'srt', 'webvtt', 'vtt', 'ass', 'ssa', 'mov_text', 'ttml']);
+const STYLED_SUBS = new Set(['ass', 'ssa']);
+const TEXT_SUBS = new Set(['subrip', 'srt', 'webvtt', 'vtt', ...STYLED_SUBS, 'mov_text', 'ttml']);
 
 function languageLabel(value?: string) {
   const s = (value || '').toLowerCase();
@@ -40,6 +41,8 @@ const formatTime = (s: number) => {
   return (n >= 3600 ? `${Math.floor(n / 3600)}:` : '') +
     `${Math.floor((n % 3600) / 60)}:${String(n % 60).padStart(2, '0')}`;
 };
+function isStyledSubtitle(s?: StreamInfo) { return STYLED_SUBS.has((s?.Codec || '').toLowerCase()); }
+
 function isSubtitleUsable(s: StreamInfo) { return s.Type === 'Subtitle' && TEXT_SUBS.has((s.Codec || '').toLowerCase()); }
 
 declare global {
@@ -171,7 +174,9 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
   const subtitleTracks = useMemo(() => streams.filter(isSubtitleUsable), [streams]);
   const preferredLanguage = languageKey(prefs.subtitleLanguage);
   const matchingSubtitles = subtitleTracks.filter(t => languageKey(t.Language) === preferredLanguage)
-    .sort((a, b) => Number(!!a.IsForced) - Number(!!b.IsForced));
+    .sort((a, b) => Number(!!a.IsForced) - Number(!!b.IsForced)
+      // A release's default styled track can have a plain external copy that lost sign placement.
+      || Number(isStyledSubtitle(b) && !!b.IsDefault) - Number(isStyledSubtitle(a) && !!a.IsDefault));
   const trackKey = (track: StreamInfo) => `${source?.Id}:${track.Index}`;
   const autoSubtitle = preferredLanguage === 'off' ? undefined
     : matchingSubtitles.find(t => !failedSubtitles.includes(trackKey(t)));
@@ -181,15 +186,17 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
     ? failedSubtitles.includes(trackKey(selectedSubtitle))
     : subtitleChoice === 'auto' && preferredLanguage !== 'off' && matchingSubtitles.length > 0;
 
+  // Jellyfin's libass renderer preserves positioning, styles and attached fonts.
+  const styledSubtitleIndex = selectedSubtitle && isStyledSubtitle(selectedSubtitle) ? selectedSubtitle.Index : undefined;
   const audioIndex = audioChoice === 'auto'
     ? audioTracks.find(track => track.Index === source?.DefaultAudioStreamIndex)?.Index ?? audioTracks[0]?.Index
     : Number(audioChoice);
-  const syncUrl = autoSync && source?.Id && selectedSubtitle && audioIndex !== undefined
+  const syncUrl = autoSync && source?.Id && selectedSubtitle && styledSubtitleIndex === undefined && audioIndex !== undefined
     ? `/api/subtitle-sync/${encodeURIComponent(item.Id)}/${encodeURIComponent(source.Id)}/${selectedSubtitle.Index}/${audioIndex}`
     : null;
   const alignedSubtitle = !!syncUrl && syncState?.url === syncUrl && syncState.ready
     && !failedSubtitles.includes(syncUrl);
-  const subtitleUrl = source?.Id && selectedSubtitle
+  const subtitleUrl = source?.Id && selectedSubtitle && styledSubtitleIndex === undefined
     ? alignedSubtitle ? syncUrl : `/jellyfin/Videos/${encodeURIComponent(item.Id)}/${encodeURIComponent(source.Id)}/Subtitles/${selectedSubtitle.Index}/Stream.vtt`
     : null;
 
@@ -323,7 +330,7 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
     let stopped = false;
     const playbackId = crypto.randomUUID();
     let disposed = false;
-    const uri = buildHlsUrl(item.Id, source.Id, quality, audioChoice);
+    const uri = buildHlsUrl(item.Id, source.Id, quality, audioChoice, styledSubtitleIndex);
     let playbackReport = Promise.resolve();
 
     function report(event: 'Playing' | 'Progress' | 'Stopped') {
@@ -436,7 +443,7 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
       video.removeAttribute('src');
       video.load();
     };
-  }, [item.Id, source?.Id, quality, audioChoice, retry]);
+  }, [item.Id, source?.Id, quality, audioChoice, styledSubtitleIndex, retry]);
 
   useLayoutEffect(() => {
     const video = videoRef.current;
@@ -717,7 +724,7 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
             <option value={12_000_000}>12 Mbps · Full HD</option>
             <option value={20_000_000}>20 Mbps · High</option>
           </select></label>
-        <div className="sync">
+        {styledSubtitleIndex !== undefined ? <p className="muted">Styled subtitles use their original timing and appearance.</p> : <div className="sync">
           <div className="sync-head"><span>Subtitle timing</span><strong>{subtitleDelay > 0 ? '+' : ''}{subtitleDelay.toFixed(2)} s</strong></div>
           <label className="check"><input type="checkbox" checked={autoSync}
             onChange={e => { setAutoSync(e.target.checked); setSyncState(null); }}/><span className="box" aria-hidden>✓</span>Auto-sync to dialogue</label>
@@ -732,7 +739,7 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
             <button className="btn small" onClick={() => setSubtitleDelay(0)}>Reset</button>
           </div>
           <small>Negative shows captions earlier, positive later. Only the display changes, not the subtitle file.</small>
-        </div>
+        </div>}
       </section>}
     </div>
     <dialog ref={exitDialogRef} className="dialog" aria-labelledby="player-exit-title">
