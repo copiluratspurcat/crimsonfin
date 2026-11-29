@@ -1,6 +1,6 @@
 # Handoff: current state of work
 
-_Last updated: 2026-11-29. Update this file at the end of every work session (see `AGENTS.md`)._
+_Last updated: 2026-11-30. Update this file at the end of every work session (see `AGENTS.md`)._
 
 ## Release and deployment
 
@@ -11,6 +11,18 @@ hoesmad as soon as verification passes. Main triggers the release workflow and
 the server updater tracks the latest stable GitHub Release. Verify the published
 tag and update assets, the deployed gateway version, and the public health
 endpoint before reporting success.
+
+## Release 2.5.23
+
+Jellyfin renders selected ASS and SSA subtitle tracks into the HLS video so
+their positions, colors, fonts and drawings survive. Auto prefers a default
+styled track in the requested language over a plain copy, while keeping
+non-forced tracks first. Plain text tracks continue through WebVTT. Styled
+tracks use their original timing and appearance. Jellyfin encodes them at
+the selected quality.
+Verified on BAKI's “Defeat” with the Mokuba Medical Center sign at 16:21
+using the live Jellyfin HLS stream. The Windows and physical Android TV
+installations were not exercised.
 
 ## Release 2.5.22
 

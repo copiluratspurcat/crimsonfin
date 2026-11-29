@@ -78,7 +78,9 @@ export function createMockServer({ dist = path.join(ROOT, 'dist'), art = path.jo
   const details = item => ({ ...item, MediaSources: [{ Id: id(999), MediaStreams: [
     { Type: 'Video', DisplayTitle: '4K HDR · HEVC' }, { Type: 'Audio', DisplayTitle: 'English 5.1' }, { Type: 'Audio', DisplayTitle: 'Romanian 2.0' },
     { Type: 'Subtitle', DisplayTitle: 'Romanian', Index: 3, Language: 'rum', Codec: 'srt' }, { Type: 'Subtitle', DisplayTitle: 'English', Index: 4, Language: 'eng', Codec: 'srt' },
-    { Type: 'Subtitle', DisplayTitle: 'English backup', Index: 5, Language: 'en-US', Codec: 'srt' }] }] });
+    { Type: 'Subtitle', DisplayTitle: 'English backup', Index: 5, Language: 'en-US', Codec: 'srt' },
+    ...(item.Id === id(203) ? [{ Type: 'Subtitle', DisplayTitle: 'English styled', Index: 7, Language: 'eng', Codec: 'ass', IsDefault: true }] : [])
+  ] }] });
 
   const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };

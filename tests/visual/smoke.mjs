@@ -233,6 +233,9 @@ async function run(mode, executablePath) {
     check('Skip outro seeks to the end of the marked segment', await evaluate(() =>
       document.querySelector('video').currentTime === 3300));
     await evaluate(() => { delete document.querySelector('video').currentTime; });
+    await page.click(optionsButton);
+    await selectSubtitle('5');
+    await page.click('[aria-label="Close options"]');
     if (!tv) await page.focus(optionsButton);
     await evaluate(() => document.querySelector('video').dispatchEvent(new Event('ended'))); await wait(1200);
     check('Up next appears after an episode', await evaluate(() => !!document.querySelector('.up-next')));
@@ -247,6 +250,10 @@ async function run(mode, executablePath) {
     await page.waitForSelector(exitFullscreenButton);
     const fullscreenElement = await page.evaluateHandle(() => document.fullscreenElement);
     if (!tv) check('PC enters browser fullscreen', await evaluate(() => !!document.fullscreenElement));
+    const styledRequest = page.waitForRequest(req => {
+      const url = new URL(req.url());
+      return url.pathname.endsWith('/master.m3u8') && url.searchParams.get('SubtitleStreamIndex') === '7';
+    });
     await page.click('.up-next .primary');
     await page.waitForFunction(() => !!document.querySelector('.player-title small')?.textContent.includes('Border at Night'));
     check('Next episode starts the following episode in fullscreen', await evaluate((button, previous) =>
@@ -255,6 +262,19 @@ async function run(mode, executablePath) {
     await page.click(exitFullscreenButton);
     await page.waitForSelector(fullscreenButton);
     check('fullscreen can still be exited after advancing', await evaluate(() => !document.fullscreenElement));
+
+    const styledUrl = new URL((await styledRequest).url());
+    check('Auto selects the default styled subtitle and asks Jellyfin to render it',
+      styledUrl.searchParams.get('SubtitleMethod') === 'Encode' && await cc() === 'true');
+    check('styled subtitles do not create a duplicate WebVTT track', await evaluate(() => !document.querySelector('video track')));
+    const offRequest = page.waitForRequest(req => {
+      const url = new URL(req.url());
+      return url.pathname === styledUrl.pathname && url.searchParams.get('SubtitleStreamIndex') === '-1';
+    });
+    await page.keyboard.press('c');
+    await offRequest;
+    check('C turns styled subtitles off for the same episode', await cc() === 'false');
+
 
     check('no JavaScript errors', pageErrors.length === 0, pageErrors.join(' | '));
   } catch (error) {
