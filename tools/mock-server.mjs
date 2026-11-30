@@ -93,7 +93,21 @@ export function createMockServer({ dist = path.join(ROOT, 'dist'), art = path.jo
     if (subtitle) {
       if (subtitle[1] === '4') { res.writeHead(502); return res.end(); }
       res.writeHead(200, { 'content-type': 'text/vtt; charset=utf-8' });
-      return res.end('\uFEFFWEBVTT\n\n00:00:00.000 --> 00:00:10.000\nTest subtitle\n');
+      return res.end([
+        '\uFEFFWEBVTT',
+        '00:00:00.000 --> 00:00:02.000\nTest subtitle',
+        '00:00:00.000 --> 00:00:02.000\nTest subtitle',
+        '00:00:01.000 --> 00:00:02.500\nTest subtitle',
+        '00:00:02.500 --> 00:00:03.000\nTest subtitle',
+        '00:00:02.600 --> 00:00:03.300\nNext spoken line',
+        '00:00:04.000 --> 00:00:05.000\nTest subtitle',
+        '00:00:04.000 --> 00:00:05.000 line:10%\nTest subtitle',
+        '00:00:06.000 --> 00:00:07.000\n{\\an8}<i>Sign translation</i>'
+      ].join('\n\n') + '\n');
+    }
+    if (p.startsWith('/api/subtitle-sync/')) {
+      res.writeHead(200, { 'content-type': 'text/vtt; charset=utf-8' });
+      return res.end('WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nSynced subtitle\n');
     }
     const img = p.match(/^\/jellyfin\/Items\/(\w+)\/Images\/(\w+)/);
     if (img) {

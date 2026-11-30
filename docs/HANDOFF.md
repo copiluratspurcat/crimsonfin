@@ -228,6 +228,15 @@ published compressed metadata export.
 - **FileList search** is open to all signed-in users (the Requests page uses it), so they share
   the global hourly quota.
 
+## Subtitle cue playback (2.5.29)
+- Before a WebVTT track becomes visible, the player merges duplicate and continuous
+  identical cues with the same layout. Distinct dialogue, text formatting and placement
+  stay intact. ASS/SSA still use Jellyfin's styled renderer.
+- Manual timing offsets use the prepared cue timings. Elapsed cues are hidden and
+  restored when the offset changes back. Aligned captions require an explicit apply.
+- The live Romanian track for BAKI's “The Real Attack” had 242 source cues and 199 after
+  cleanup. Forward and backward seeks verified one active copy and the following line.
+
 ## Full release review (2.5.28)
 - CI runs a clean npm install, the Node and Python suites, TypeScript checks and the Vite build.
 - Desktop update checks use the official stable release redirect when GitHub REST rate-limits

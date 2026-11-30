@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import Hls from 'hls.js';
 import { isTv } from './tv';
 import { buildHlsUrl } from './hls-url';
+import { prepareSubtitleCues } from './subtitle-cues';
 import { ArrowLeft, Captions, Clapperboard, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings2, SkipForward, SlidersHorizontal, Volume2, VolumeX, X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { requestDeadline, api, itemArt, queryClient, statusOf, type PageResult } from './lib';
@@ -127,7 +128,8 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
   const [failedSubtitles, setFailedSubtitles] = useState<string[]>([]);
   const subtitleElementRef = useRef<HTMLTrackElement>(null);
   const [subtitleDelay, setSubtitleDelay] = useState(0);
-  const [autoSync, setAutoSync] = useState(true);
+  const [autoSync, setAutoSync] = useState(false);
+  const [appliedSync, setAppliedSync] = useState<string | null>(null);
   const [syncState, setSyncState] = useState<{ url: string; ready: boolean } | null>(null);
   const [showOptions, setShowOptions] = useState(false);
   const [volume, setVolume] = useState(1);
@@ -140,7 +142,8 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
   const [playing, setPlaying] = useState(false);
   const resumeRef = useRef(Math.max(0, (item.UserData?.PlaybackPositionTicks || 0) / 10_000_000));
   const resumePlayingRef = useRef(true);
-  const trackBasesRef = useRef(new WeakMap<TextTrackCue, { start: number; end: number }>());
+  const subtitleDelayRef = useRef(subtitleDelay);
+  const updateSubtitleTiming = useRef<((offset: number) => void) | null>(null);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -212,7 +215,7 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
   const syncUrl = autoSync && source?.Id && selectedSubtitle && styledSubtitleIndex === undefined && syncAudio
     ? `/api/subtitle-sync/${encodeURIComponent(item.Id)}/${encodeURIComponent(source.Id)}/${selectedSubtitle.Index}/${syncAudio.Index}`
     : null;
-  const alignedSubtitle = !!syncUrl && syncState?.url === syncUrl && syncState.ready
+  const alignedSubtitle = !!syncUrl && appliedSync === syncUrl
     && !failedSubtitles.includes(syncUrl);
   const subtitleUrl = source?.Id && selectedSubtitle && styledSubtitleIndex === undefined
     ? alignedSubtitle ? syncUrl : `/jellyfin/Videos/${encodeURIComponent(item.Id)}/${encodeURIComponent(source.Id)}/Subtitles/${selectedSubtitle.Index}/Stream.vtt`
@@ -220,18 +223,39 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
 
   const subtitleFailureKey = selectedSubtitle ? (alignedSubtitle ? syncUrl : trackKey(selectedSubtitle)) : null;
   useLayoutEffect(() => {
+    subtitleDelayRef.current = subtitleDelay;
+    updateSubtitleTiming.current?.(subtitleDelay);
+  }, [subtitleDelay]);
+
+  useLayoutEffect(() => {
     const element = subtitleElementRef.current;
     if (!element || !subtitleFailureKey) return;
+    const track = element.track;
     const failure = subtitleFailureKey;
     const onError = () => setFailedSubtitles(previous => previous.includes(failure) ? previous : [...previous, failure]);
+    const onLoad = () => {
+      if (updateSubtitleTiming.current) return;
+      updateSubtitleTiming.current = prepareSubtitleCues(track);
+      updateSubtitleTiming.current(subtitleDelayRef.current);
+      track.mode = 'showing';
+    };
+    element.addEventListener('load', onLoad);
     element.addEventListener('error', onError);
+    track.mode = 'hidden';
+    if (element.readyState === HTMLTrackElement.LOADED) onLoad();
     if (element.readyState === HTMLTrackElement.ERROR) onError();
-    return () => element.removeEventListener('error', onError);
+    return () => {
+      element.removeEventListener('load', onLoad);
+      element.removeEventListener('error', onError);
+      track.mode = 'disabled';
+      updateSubtitleTiming.current = null;
+    };
   }, [subtitleUrl, subtitleFailureKey, subtitleUnavailable]);
 
   // Remember an explicit subtitle choice as the preferred language for next time.
   function chooseSubtitle(value: string) {
     setSubtitleChoice(value);
+    setAppliedSync(null);
     setFailedSubtitles([]);
     if (value === 'off') setPrefs({ subtitleLanguage: 'off' });
     else if (value !== 'auto') {
@@ -336,6 +360,7 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
   // Always use compatible HLS for Jellyfin's MKV, DTS and E-AC-3 sources.
   // Direct-playing those files in Chromium can silently remove audio.
   function chooseAudio(value: string) {
+    setAppliedSync(null);
     setAudioChoice(value);
   }
 
@@ -495,40 +520,6 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
       for (const event of ['loadedmetadata', 'resize', 'emptied']) video.removeEventListener(event, fitVideo);
     };
   }, []);
-
-  // Shift browser-rendered WebVTT cues without transcoding the video or
-  // changing the saved subtitle file. Negative = show subtitle earlier.
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    const track = subtitleElementRef.current?.track;
-    if (!track || subtitleUnavailable) return;
-    const adjust = () => {
-      if (track.mode !== 'showing') track.mode = 'showing';
-      if (!track.cues) return;
-      for (let i = 0; i < track.cues.length; i++) {
-        const cue = track.cues[i];
-        if (!trackBasesRef.current.has(cue)) {
-          trackBasesRef.current.set(cue, { start: cue.startTime, end: cue.endTime });
-        }
-        const original = trackBasesRef.current.get(cue)!;
-        const start = Math.max(0, original.start + subtitleDelay);
-        const end = Math.max(start + 0.05, original.end + subtitleDelay);
-        if (Math.abs(cue.startTime - start) > 0.001) cue.startTime = start;
-        if (Math.abs(cue.endTime - end) > 0.001) cue.endTime = end;
-      }
-    };
-    track.addEventListener('cuechange', adjust);
-    video.addEventListener('loadedmetadata', adjust);
-    const timer = setInterval(adjust, 750);
-    adjust();
-    return () => {
-      track.removeEventListener('cuechange', adjust);
-      video.removeEventListener('loadedmetadata', adjust);
-      clearInterval(timer);
-      track.mode = 'disabled';
-    };
-  }, [subtitleUrl, subtitleUnavailable, subtitleDelay]);
 
   useEffect(() => {
     const keydown = (e: KeyboardEvent) => {
@@ -745,9 +736,15 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
         {styledSubtitleIndex !== undefined ? <p className="muted">Styled subtitles use their original timing and appearance.</p> : <div className="sync">
           <div className="sync-head"><span>Subtitle timing</span><strong>{subtitleDelay > 0 ? '+' : ''}{subtitleDelay.toFixed(2)} s</strong></div>
           <label className="check"><input type="checkbox" checked={autoSync}
-            onChange={e => { setAutoSync(e.target.checked); setSyncState(null); }}/><span className="box" aria-hidden>✓</span>Auto-sync to dialogue</label>
-          {syncState && syncState.url === syncUrl && <small role="status">
-            {alignedSubtitle ? 'Timing adjusted to the selected audio.' : 'Analyzing dialogue timing…'}</small>}
+            onChange={e => { setAutoSync(e.target.checked); setAppliedSync(null); setSyncState(null); }}/><span className="box" aria-hidden>✓</span>Analyze dialogue timing</label>
+          {syncState && syncState.url === syncUrl && (alignedSubtitle
+            ? <small role="status">Timing adjusted to the selected audio.</small>
+            : syncState.ready
+              ? <button className="btn small" onClick={() => {
+                setFailedSubtitles(previous => previous.filter(key => key !== syncState.url));
+                setAppliedSync(syncState.url);
+              }}>Apply synced timing</button>
+              : <small role="status">Analyzing dialogue timing…</small>)}
           <div className="sync-buttons">
             <button className="btn small" onClick={() => delayBy(-0.5)} title="Show captions 0.5 s earlier">− 0.5 s</button>
             <input type="range" min={-10} max={10} step={0.25} value={subtitleDelay} aria-label="Subtitle timing offset in seconds"
