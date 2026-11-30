@@ -53,13 +53,18 @@ app.on('certificate-error', (event, webContents, url, error, certificate, callba
   } catch {}
 });
 
-ipcMain.handle('crimsonfin:fullscreen:set', (event, enabled) => {
+function urlOrigin(url) {
+  try { return new URL(url).origin; } catch { return undefined; }
+}
+function trustedWindow(event) {
   const frame = event.senderFrame;
-  const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win || !frame || frame !== event.sender.mainFrame || typeof enabled !== 'boolean') return;
-  const origin = new URL(frame.url).origin;
-  if (origin !== remote && origin !== approvedLocalOrigin) return;
-  win.setFullScreen(enabled);
+  if (!frame || frame !== event.sender.mainFrame) return null;
+  const origin = urlOrigin(frame.url);
+  if (!origin || (origin !== remote && origin !== approvedLocalOrigin)) return null;
+  return BrowserWindow.fromWebContents(event.sender);
+}
+ipcMain.handle('crimsonfin:fullscreen:set', (event, enabled) => {
+  if (typeof enabled === 'boolean') trustedWindow(event)?.setFullScreen(enabled);
 });
 
 function unavailable(win) {
@@ -83,9 +88,11 @@ async function makeWindow() {
     if (url.startsWith('https://')) shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.webContents.on('will-navigate', (event, target) => {
-    if (origin && !target.startsWith(origin + '/')) event.preventDefault();
-  });
+  function restrictNavigation(event, target) {
+    if (!origin || urlOrigin(event.url ?? target) !== origin) event.preventDefault();
+  }
+  win.webContents.on('will-navigate', restrictNavigation);
+  win.webContents.on('will-redirect', restrictNavigation);
   const webSession = session.fromPartition('persist:crimsonfin');
   webSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   if (!origin) {
@@ -110,7 +117,7 @@ function showMainWindow() {
   if (existing) { existing.show(); return; }
   if (!openingWindow) {
     openingWindow = makeWindow()
-      .then(() => startAutoUpdates({ app, ipcMain, dialog }))
+      .then(() => startAutoUpdates({ app, ipcMain, dialog, trustedWindow }))
       .catch(err => console.error('[CrimsonFin] Window startup failed', err?.name))
       .finally(() => { openingWindow = null; });
   }

@@ -53,7 +53,7 @@ export function createSubtitleSync(env) {
     if (!command || !path.isAbsolute(command) || !source || !path.isAbsolute(source.Path || '')) return { status: 204 };
     const subtitles = source.MediaStreams?.find(track => track.Type === 'Subtitle' && track.Index === subtitleIndex);
     const audio = source.MediaStreams?.find(track => track.Type === 'Audio' && track.Index === audioIndex);
-    if (!subtitles || !audio) return { status: 204 };
+    if (!subtitles || !audio || audio.IsExternal) return { status: 204 };
     const video = await realpath(source.Path).catch(() => null);
     if (!video || !roots.some(root => video.startsWith(path.resolve(root) + path.sep))
       || !/\.(mkv|mp4|m4v|avi|webm)$/i.test(video)) return { status: 204 };

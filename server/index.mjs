@@ -80,6 +80,10 @@ export function allowedLocalHttpsOrigin(req, origin, port = 9443) {
 function parseCookie(header, name) {
   return String(header || '').split(';').map(v => v.trim()).find(s => s.startsWith(`${name}=`))?.slice(name.length + 1) || '';
 }
+function sessionCookie(req) {
+  const value = parseCookie(req.headers.cookie, 'cf_session');
+  return /^[A-Za-z0-9_-]{43}$/.test(value) ? value : '';
+}
 function initDb(db) {
   db.exec(`PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS sessions (
@@ -141,7 +145,7 @@ const allowedMediaPath = pathname => {
 function removeTokenQuery(uri) {
   const u = new URL(uri);
   for (const key of [...u.searchParams.keys()]) {
-    if (/^(api_key|apikey|access_token|token)$/i.test(key)) u.searchParams.delete(key);
+    if (/^(api_key|apikey|access_token|accesstoken|token)$/i.test(key)) u.searchParams.delete(key);
   }
   return u;
 }
@@ -162,6 +166,17 @@ export function rewriteM3u8(playlist, sourceUrl, upstreamBase) {
     if (line.startsWith('#')) return line.replace(/URI="([^"]+)"/g, (_all, uri) => `URI="${proxied(uri)}"`);
     return proxied(line.trim());
   }).join('\n');
+}
+
+async function readPlaylist(body) {
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of body ?? []) {
+    bytes += chunk.byteLength;
+    if (bytes > 2 * 1024 * 1024) failure('Playlist too large', 502);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, bytes).toString('utf8');
 }
 
 export function createAppServer(options = {}) {
@@ -212,6 +227,7 @@ export function createAppServer(options = {}) {
     const timeout = setTimeout(() => controller.abort(), 12000);
     try {
       const response = await fetchImpl(jellyfinBase + relative, { ...init, headers, signal: controller.signal, redirect: 'manual' });
+      if (!response.ok) void response.body?.cancel().catch(() => {});
       if (response.status === 401) {
         db.prepare('DELETE FROM sessions WHERE id_hash = ?').run(session.sessionHash);
         failure('Your Jellyfin session expired. Sign in again.', 401);
@@ -234,8 +250,8 @@ export function createAppServer(options = {}) {
     throw lastError;
   }
   async function requireSession(req) {
-    const raw = decodeURIComponent(parseCookie(req.headers.cookie, 'cf_session'));
-    if (!raw || raw.length > 128) failure('Please sign in', 401);
+    const raw = sessionCookie(req);
+    if (!raw) failure('Please sign in', 401);
     const session = db.prepare('SELECT * FROM sessions WHERE id_hash = ? AND expires_at > ?').get(hash(raw), Date.now());
     if (!session) failure('Session expired. Please sign in again', 401);
     let token;
@@ -271,54 +287,60 @@ export function createAppServer(options = {}) {
   async function streamJellyfin(req, res, session, pathname, query) {
     if (!['GET', 'HEAD'].includes(req.method)) failure('Method not allowed', 405);
     if (!allowedMediaPath(pathname)) failure('Requested stream path is not allowed', 403);
-    const uri = new URL(jellyfinBase + pathname + query);
-    // No user-supplied upstream auth identifiers are passed through.
-    ['ApiKey', 'api_key', 'AccessToken', 'token'].forEach(x => uri.searchParams.delete(x));
+    const uri = removeTokenQuery(jellyfinBase + pathname + query);
     const controller = new AbortController();
-    let completed = false;
-    res.on('close', () => { if (!completed) controller.abort(); });
-    const h = { authorization: authHeader(session.deviceId, session.token), accept: req.headers.accept || '*/*',
-      'accept-encoding': 'identity' };
-    if (req.headers.range) h.range = req.headers.range;
-    if (req.headers['if-range']) h['if-range'] = req.headers['if-range'];
-    const upstream = await fetchImpl(uri, { method: req.method, headers: h, signal: controller.signal, redirect: 'manual' });
-    if (upstream.status === 401) {
-      await upstream.body?.cancel();
-      db.prepare('DELETE FROM sessions WHERE id_hash = ?').run(session.sessionHash);
-      failure('Your Jellyfin session expired. Sign in again.', 401);
-    }
-    if (upstream.status >= 300 && upstream.status < 400) failure('Upstream redirect blocked', 502);
-    const passHeaders = {};
-    for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified', 'cache-control']) {
-      const value = upstream.headers.get(name);
-      if (value) passHeaders[name] = value;
-    }
-    passHeaders['x-content-type-options'] = 'nosniff';
-    // Artwork may be cached by the viewer's browser (never shared caches). A `tag` query
-    // pins the exact image version, so a new tag means new artwork: safe to keep for a week.
-    // Streams, playlists and subtitles stay uncached.
-    const isImage = /^\/Items\/[\w-]+\/Images\//i.test(pathname) && upstream.ok;
-    passHeaders['cache-control'] = !isImage ? 'private, no-store'
-      : uri.searchParams.has('tag') ? 'private, max-age=604800, immutable' : 'private, max-age=3600';
-    if (/\.m3u8(?:\?|$)/i.test(uri.pathname) && upstream.ok && req.method === 'GET') {
-      const raw = await upstream.text();
-      if (raw.length > 2 * 1024 * 1024) failure('Playlist too large', 502);
-      let payload;
-      try { payload = rewriteM3u8(raw, uri.href, jellyfinBase); }
-      catch { failure('Unsafe media playlist blocked', 502); }
-      delete passHeaders['content-length'];
-      delete passHeaders['content-range'];
-      passHeaders['content-type'] = 'application/vnd.apple.mpegurl';
+    const disconnect = () => controller.abort();
+    res.once('close', disconnect);
+    const timeout = () => setTimeout(() => controller.abort(new DOMException('Media request timed out', 'TimeoutError')), 45_000);
+    let deadline = timeout();
+    try {
+      const h = { authorization: authHeader(session.deviceId, session.token), accept: req.headers.accept || '*/*',
+        'accept-encoding': 'identity' };
+      if (req.headers.range) h.range = req.headers.range;
+      if (req.headers['if-range']) h['if-range'] = req.headers['if-range'];
+      const upstream = await fetchImpl(uri, { method: req.method, headers: h, signal: controller.signal, redirect: 'manual' });
+      clearTimeout(deadline);
+      if (upstream.status === 401 || (upstream.status >= 300 && upstream.status < 400)) {
+        void upstream.body?.cancel().catch(() => {});
+      }
+      if (upstream.status === 401) {
+        db.prepare('DELETE FROM sessions WHERE id_hash = ?').run(session.sessionHash);
+        failure('Your Jellyfin session expired. Sign in again.', 401);
+      }
+      if (upstream.status >= 300 && upstream.status < 400) failure('Upstream redirect blocked', 502);
+      const passHeaders = {};
+      for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified', 'cache-control']) {
+        const value = upstream.headers.get(name);
+        if (value) passHeaders[name] = value;
+      }
+      passHeaders['x-content-type-options'] = 'nosniff';
+      // Artwork may be cached by the viewer's browser (never shared caches). A `tag` query
+      // pins the exact image version, so a new tag means new artwork: safe to keep for a week.
+      // Streams, playlists and subtitles stay uncached.
+      const isImage = /^\/Items\/[\w-]+\/Images\//i.test(pathname) && upstream.ok;
+      passHeaders['cache-control'] = !isImage ? 'private, no-store'
+        : uri.searchParams.has('tag') ? 'private, max-age=604800, immutable' : 'private, max-age=3600';
+      if (/\.m3u8(?:\?|$)/i.test(uri.pathname) && upstream.ok && req.method === 'GET') {
+        deadline = timeout();
+        const raw = await readPlaylist(upstream.body);
+        let payload;
+        try { payload = rewriteM3u8(raw, uri.href, jellyfinBase); }
+        catch { failure('Unsafe media playlist blocked', 502); }
+        delete passHeaders['content-length'];
+        delete passHeaders['content-range'];
+        passHeaders['content-type'] = 'application/vnd.apple.mpegurl';
+        res.writeHead(upstream.status, passHeaders);
+        res.end(payload);
+        return;
+      }
       res.writeHead(upstream.status, passHeaders);
-      res.end(payload);
-      completed = true;
-      return;
+      if (req.method === 'HEAD' || !upstream.body) { res.end(); return; }
+      try { await pipeline(Readable.fromWeb(upstream.body), res, { signal: controller.signal }); }
+      catch (err) { if (!controller.signal.aborted) console.error('[media proxy] stream failed:', err?.message); }
+    } finally {
+      clearTimeout(deadline);
+      res.off('close', disconnect);
     }
-    res.writeHead(upstream.status, passHeaders);
-    if (req.method === 'HEAD' || !upstream.body) { completed = true; res.end(); return; }
-    try { await pipeline(Readable.fromWeb(upstream.body), res, { signal: controller.signal }); }
-    catch (err) { if (!controller.signal.aborted) console.error('[media proxy] stream failed:', err?.message); }
-    finally { completed = true; }
   }
   function staticAsset(req, res, pathname) {
     if (!['GET', 'HEAD'].includes(req.method)) return false;
@@ -394,7 +416,7 @@ export function createAppServer(options = {}) {
       }
       if (pathname === '/api/auth/logout' && req.method === 'POST') {
         verifyMutation(req);
-        const raw = decodeURIComponent(parseCookie(req.headers.cookie, 'cf_session'));
+        const raw = sessionCookie(req);
         if (raw) db.prepare('DELETE FROM sessions WHERE id_hash = ?').run(hash(raw));
         return json(res, 200, { ok: true }, { 'set-cookie': deleteCookie(secure) });
       }

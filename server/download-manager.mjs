@@ -267,6 +267,7 @@ export function createDownloadManager({
       throw invalid('Invalid torrent metadata', 400);
     }
     const classification = classifyTorrent(torrent, releaseName, kind);
+    if (!classification.videoFiles) throw invalid('This release does not contain playable video files', 422);
     const listed=String(releaseName).match(/(?:^|[._\s-])S(\d{1,2})(?=[._\s-]|$)/i);
     if (listed && classification.seasonNumber != null && Number(listed[1]) !== classification.seasonNumber) {
       throw invalid('Tracker advertises Season '+Number(listed[1])+' but the torrent files contain Season '+classification.seasonNumber,409);

@@ -112,7 +112,7 @@ For public deployment, additionally consider: TLS/domain access audit, account t
 ```text
 server/index.mjs         Node gateway, auth, SQLite, media proxy, FileList
 web/src/main.tsx         React interface, player, requests, admin UI
-web/src/styles.css       Theme, transitions, responsive styling
+web/src/spotlight.css       Theme, transitions, responsive styling
 web/index.html           Application entry
 vite.config.ts           React builder, local API proxy
  desktop/main.cjs        Electron desktop shell with locked navigation
