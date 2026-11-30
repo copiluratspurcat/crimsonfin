@@ -1,9 +1,7 @@
 'use strict';
-const { BrowserWindow, net } = require('electron');
 const semver = require('semver');
 const repo = 'copiluratspurcat/crimsonfin';
 const releases = 'https://github.com/' + repo + '/releases';
-const { autoUpdater } = require('electron-updater');
 
 let started = false;
 let last = { state: 'idle', version: null, percent: 0 };
@@ -12,8 +10,35 @@ function redact(message) {
   return String(message || 'Unknown update failure').replace(/(token|passkey|api_key|password)=([^\s&]+)/ig, '$1=[redacted]').slice(0, 160);
 }
 
-function startAutoUpdates({ app, ipcMain, dialog }) {
+async function latestReleaseTag(fetchRelease) {
+  const response = await fetchRelease('https://api.github.com/repos/' + repo + '/releases/latest', {
+    headers: { accept: 'application/vnd.github+json' },
+    signal: AbortSignal.timeout(15_000)
+  });
+  const stableTag = /^v\d+\.\d+\.\d+$/;
+  if (response.ok) {
+    const release = await response.json();
+    if (stableTag.test(release.tag_name) && !release.draft && !release.prerelease) return release.tag_name;
+  } else {
+    void response.body?.cancel().catch(() => {});
+    if (![403, 429].includes(response.status)) throw new Error('Release lookup returned HTTP ' + response.status);
+    const fallback = await fetchRelease(releases + '/latest', {
+      redirect: 'follow', signal: AbortSignal.timeout(15_000)
+    });
+    void fallback.body?.cancel().catch(() => {});
+    const prefix = releases + '/tag/';
+    if (fallback.ok && fallback.url.startsWith(prefix)) {
+      const tag = fallback.url.slice(prefix.length);
+      if (stableTag.test(tag)) return tag;
+    }
+  }
+  throw new Error('GitHub did not return a stable CrimsonFin release');
+}
+
+function startAutoUpdates({ app, ipcMain, dialog, trustedWindow }) {
   if (!app.isPackaged || started) return;
+  const { BrowserWindow, net } = require('electron');
+  const { autoUpdater } = require('electron-updater');
   started = true;
   const mac = process.platform === 'darwin';
   const manual = process.platform !== 'win32';
@@ -46,16 +71,7 @@ function startAutoUpdates({ app, ipcMain, dialog }) {
     reportedError = undefined;
     publish({ state: 'checking', version: null, percent: 0, message: undefined });
     try {
-      const response = await net.fetch('https://api.github.com/repos/' + repo + '/releases/latest', {
-        headers: { accept: 'application/vnd.github+json' },
-        signal: AbortSignal.timeout(15_000)
-      });
-      if (!response.ok) throw new Error('Release lookup returned HTTP ' + response.status);
-      const release = await response.json();
-      const tag = String(release.tag_name || '');
-      if (!/^v\d+\.\d+\.\d+$/.test(tag) || release.draft || release.prerelease) {
-        throw new Error('GitHub did not return a stable CrimsonFin release');
-      }
+      const tag = await latestReleaseTag((url, options) => net.fetch(url, options));
       const version = tag.slice(1);
       if (!semver.gt(version, app.getVersion())) {
         publish({ state: 'current', version: app.getVersion() });
@@ -101,10 +117,10 @@ function startAutoUpdates({ app, ipcMain, dialog }) {
     }).catch(reportError);
   });
   autoUpdater.on('error', reportError);
-  ipcMain.handle('crimsonfin:update:get', event => event.sender.id === currentWindow()?.webContents.id ? last : null);
-  ipcMain.handle('crimsonfin:update:check', event => event.sender.id === currentWindow()?.webContents.id ? check() : null);
+  ipcMain.handle('crimsonfin:update:get', event => trustedWindow(event) ? last : null);
+  ipcMain.handle('crimsonfin:update:check', event => trustedWindow(event) ? check() : null);
   ipcMain.handle('crimsonfin:update:install', event => {
-    if (event.sender.id !== currentWindow()?.webContents.id || last.state !== 'downloaded') return false;
+    if (!trustedWindow(event) || last.state !== 'downloaded') return false;
     autoUpdater.quitAndInstall(false, true);
     return true;
   });
@@ -112,4 +128,4 @@ function startAutoUpdates({ app, ipcMain, dialog }) {
   setInterval(() => { if (currentWindow()) void check(); }, 4 * 3600000).unref?.();
 }
 
-module.exports = { startAutoUpdates };
+module.exports = { latestReleaseTag, startAutoUpdates };

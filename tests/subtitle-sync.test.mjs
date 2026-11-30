@@ -23,7 +23,7 @@ sed "s/00:00:01,/00:00:03,/; s/00:00:02,/00:00:04,/" "$3" > "$5"
 `, { mode: 0o700 });
     const sync = createSubtitleSync({ SUBTITLE_SYNC_COMMAND: command, MEDIA_MOVIE_DIRS: folder });
     const source = { Path: video, Id: 'test', MediaStreams: [
-      { Type: 'Audio', Index: 2 }, { Type: 'Subtitle', Index: 3 }
+      { Type: 'Audio', Index: 2 }, { Type: 'Subtitle', Index: 3 }, { Type: 'Audio', Index: 4, IsExternal: true }
     ] };
     let requests = 0;
     const original = () => {
@@ -31,6 +31,7 @@ sed "s/00:00:01,/00:00:03,/; s/00:00:02,/00:00:04,/" "$3" > "$5"
       return new Response('WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nTest dialogue\n');
     };
     assert.deepEqual(await sync(source, 3, 1, original), { status: 204 });
+    assert.deepEqual(await sync(source, 3, 4, original), { status: 204 });
     assert.deepEqual(await sync(source, 3, 2, original), { status: 202 });
     let result;
     for (let i = 0; i < 100; i++) {

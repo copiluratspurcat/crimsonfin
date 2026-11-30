@@ -208,8 +208,9 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
       const language = languageKey(track.Language);
       return language && !['en', 'und'].includes(language);
     });
-  const syncUrl = autoSync && source?.Id && selectedSubtitle && styledSubtitleIndex === undefined && audioIndex !== undefined
-    ? `/api/subtitle-sync/${encodeURIComponent(item.Id)}/${encodeURIComponent(source.Id)}/${selectedSubtitle.Index}/${audioIndex}`
+  const syncAudio = audioTracks.find(track => track.Index === audioIndex && !track.IsExternal);
+  const syncUrl = autoSync && source?.Id && selectedSubtitle && styledSubtitleIndex === undefined && syncAudio
+    ? `/api/subtitle-sync/${encodeURIComponent(item.Id)}/${encodeURIComponent(source.Id)}/${selectedSubtitle.Index}/${syncAudio.Index}`
     : null;
   const alignedSubtitle = !!syncUrl && syncState?.url === syncUrl && syncState.ready
     && !failedSubtitles.includes(syncUrl);

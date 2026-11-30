@@ -10,7 +10,7 @@ const maxUpdates = 100;
 const apiKey = env.JELLYFIN_METADATA_API_KEY;
 if (!apiKey) { console.error('Dedicated Jellyfin metadata API key is not configured'); process.exit(1); }
 const base = new URL(env.JELLYFIN_URL || 'http://127.0.0.1:8096');
-if (!['127.0.0.1', 'localhost', '::1'].includes(base.hostname)) {
+if (!['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname)) {
   console.error('Metadata writes require the Jellyfin upstream on local loopback');
   process.exit(1);
 }
@@ -47,8 +47,18 @@ function incomplete(name, count) {
 const users = await jf('/Users');
 const admin = Array.isArray(users) ? users.find(x => x.Policy?.IsAdministrator) : null;
 if (!admin) throw new Error('No Jellyfin admin account available to the metadata service');
-const response = await jf(`/Users/${admin.Id}/Items?Recursive=true&IncludeItemTypes=Episode&Limit=10000&Fields=ProviderIds,Path`);
-const episodes = response?.Items || [];
+const episodes = [];
+const pageSize = 500;
+for (let start = 0; ; ) {
+  const query = new URLSearchParams({ Recursive: 'true', IncludeItemTypes: 'Episode',
+    StartIndex: String(start), Limit: String(pageSize), Fields: 'ProviderIds', SortBy: 'SortName' });
+  const page = await jf('/Users/' + admin.Id + '/Items?' + query);
+  if (!Array.isArray(page?.Items)) throw new Error('Jellyfin returned an invalid episode list');
+  episodes.push(...page.Items);
+  start += page.Items.length;
+  if (!page.Items.length || (Number.isInteger(page.TotalRecordCount)
+    ? start >= page.TotalRecordCount : page.Items.length < pageSize)) break;
+}
 const groups = new Map();
 for (const ep of episodes) {
   if (!ep.SeriesId || !Number.isInteger(ep.IndexNumber) || !Number.isInteger(ep.ParentIndexNumber)) continue;

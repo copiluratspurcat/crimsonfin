@@ -177,3 +177,12 @@ test('force start bypasses queueing for incomplete torrents only', async () => {
   assert.equal(await client.forceStartDownloads(), 2);
   assert.deepEqual(calls, [{ hashes: queued + '|' + paused, value: 'true' }]);
 });
+
+test('a release without video is rejected before contacting qBittorrent', async () => {
+  const torrent = enc({ info: { name: 'notes.txt', length: 1024 } });
+  const client = createDownloadManager({
+    env: { QBIT_USERNAME: 'test', QBIT_PASSWORD: 'test' },
+    fetchImpl: async () => assert.fail('non-video release reached qBittorrent')
+  });
+  await assert.rejects(client.queueTorrentFile(torrent, 'movie'), { status: 422 });
+});

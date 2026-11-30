@@ -32,6 +32,11 @@ function upstream(isRevoked = () => false, policy = name => name === 'admin', re
       return;
     }
     if (p.pathname.includes('/Subtitles/') && p.pathname.endsWith('/Stream.vtt')) { res.setHeader('content-type', 'text/vtt'); res.end('WEBVTT\n\n00:00:01.000 --> 00:00:02.500\nSalut!'); return; }
+    if (p.pathname.includes('master.m3u8') && p.searchParams.get('fixture') === 'large') {
+      res.setHeader('content-type', 'application/vnd.apple.mpegurl');
+      res.end('x'.repeat(2 * 1024 * 1024 + 1));
+      return;
+    }
     if (p.pathname.includes('master.m3u8')) { res.setHeader('content-type', 'application/vnd.apple.mpegurl'); res.end(`#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=450000\n/Videos/${VIDEO}/hls1/main/0.ts?ApiKey=jellyfin-private-token-123\n`); return; }
     if (p.pathname.includes('/hls1/main/0.ts') || p.pathname.includes('/stream')) {
       res.setHeader('accept-ranges', 'bytes');
@@ -348,4 +353,21 @@ test('a newer Jellyfin watch session can bring a dismissed show back', async t =
   assert.deepEqual(await list(), []);
   entries = [{ ...later, UserData: { LastPlayedDate: new Date(Date.now() + 2_000).toISOString() } }];
   assert.deepEqual((await list()).map(item => item.Id), [later.Id]);
+});
+
+test('malformed session cookies are rejected and can still be cleared', async t => {
+  const { request } = await fixture(t);
+  const cookie = 'cf_session=%';
+  const session = await request('/api/auth/me', cookie);
+  assert.equal(session.status, 401);
+  const logout = await request('/api/auth/logout', cookie, { method: 'POST' });
+  assert.equal(logout.status, 200);
+  assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
+});
+
+test('the proxy stops buffering an oversized playlist', async t => {
+  const { request, login } = await fixture(t);
+  const response = await request('/jellyfin/Videos/' + VIDEO + '/master.m3u8?fixture=large', await login());
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { error: 'Playlist too large' });
 });

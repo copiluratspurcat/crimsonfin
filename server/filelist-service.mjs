@@ -3,6 +3,8 @@ import { validateFilelistRssUrl, parseFilelistRss } from './filelist-rss.mjs';
 import { allowedFilelistCategories } from './filelist-categories.mjs';
 import { parseTorrentSizeBytes } from './download-manager.mjs';
 
+const MAX_TORRENT_BYTES = 5_000_000;
+
 export function createFilelistService({ env, db, crypto, downloadManager, fetchImpl = fetch }) {
   const searchCache = new Map();
   const downloadLinks = new Map();
@@ -73,6 +75,9 @@ export function createFilelistService({ env, db, crypto, downloadManager, fetchI
       return cached.value;
     }
     useQuota(userId);
+    for (const [entry, value] of searchCache) {
+      if (value.until <= Date.now()) searchCache.delete(entry);
+    }
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     try {
@@ -121,10 +126,19 @@ export function createFilelistService({ env, db, crypto, downloadManager, fetchI
     try {
       const response = await fetchImpl(url, { signal: controller.signal, redirect: 'error',
         headers: { accept: 'application/x-bittorrent,*/*' } });
-      if (!response.ok) throw Object.assign(new Error('Torrent download failed'), { status: 502 });
-      if (Number(response.headers.get('content-length')) > 5_000_000) throw Object.assign(new Error('Torrent file too large'), { status: 502 });
-      const buffer = Buffer.from(await response.arrayBuffer());
-      if (!buffer.length || buffer.length > 5_000_000 || buffer[0] !== 0x64) {
+      if (!response.ok || Number(response.headers.get('content-length')) > MAX_TORRENT_BYTES) {
+        void response.body?.cancel().catch(() => {});
+        throw Object.assign(new Error(response.ok ? 'Torrent file too large' : 'Torrent download failed'), { status: 502 });
+      }
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of response.body ?? []) {
+        size += chunk.byteLength;
+        if (size > MAX_TORRENT_BYTES) throw Object.assign(new Error('Torrent file too large'), { status: 502 });
+        chunks.push(chunk);
+      }
+      const buffer = Buffer.concat(chunks, size);
+      if (!buffer.length || buffer[0] !== 0x64) {
         throw Object.assign(new Error('Tracker did not return a valid torrent file'), { status: 502 });
       }
       return buffer;

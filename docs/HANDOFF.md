@@ -228,12 +228,18 @@ published compressed metadata export.
 - **FileList search** is open to all signed-in users (the Requests page uses it), so they share
   the global hourly quota.
 
+## Full release review (2.5.28)
+- CI runs a clean npm install, the Node and Python suites, TypeScript checks and the Vite build.
+- Desktop update checks use the official stable release redirect when GitHub REST rate-limits
+  the client. Electron navigation and privileged IPC require a trusted app origin.
+- The gateway enforces byte limits while reading HLS playlists and torrent files. It times out
+  stalled playlist reads and upstream media headers. Invalid session cookies can be cleared.
+- Subtitle alignment requires embedded audio. Selecting an external dub keeps the original
+  caption timing. Torrent releases without video are rejected before qBittorrent.
+- The episode metadata repair utility pages through the entire library.
+
 ## Ideas not started
-- Run `npm run typecheck`, `npm run test:py` and possibly `npm run test:visual` in CI (`ci.yml`
-  only runs `npm test` and the build).
-- `scripts/repair-episode-metadata.mjs` reads at most 10,000 episodes in one request; add paging.
-- The README's "Project structure" section is out of date (it mentions `web/src/styles.css`;
-  the styles are in `web/src/spotlight.css`).
+- Run the Chromium smoke tests in CI.
 - Player: Jellyfin PlaybackInfo / device-profile negotiation. The player always asks for HLS with
   H.264 + AAC at a chosen bitrate (`web/src/hls-url.ts`), so Jellyfin transcodes even when the
   device could play the file directly.
