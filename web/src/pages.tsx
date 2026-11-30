@@ -5,6 +5,7 @@ import { ArrowLeft, Check, ChevronDown, Delete, Heart, Info, Play, Plus, Search,
 import { api, itemArt, episodeCode, isPlayable, minutesLeft, progressOf, runtime, useArtworkAccent, useDebounced, type Item, type PageResult } from './lib';
 import { Artwork, CardMenu, Empty, PageHead, PosterCard, Row, Tabs, WideCard } from './ui';
 import { isTv } from './tv';
+import { supportedSubtitleLanguage } from './prefs';
 
 type Nav = { onOpen: (item: Item) => void; onPlay: (item: Item) => void };
 
@@ -212,7 +213,7 @@ export function DetailsPage({ item, nextUp, onBack, onPlay, onChanged }: {
   const streams = media.MediaSources?.[0]?.MediaStreams || [];
   const facts = [
     ['Audio', streams.filter(s => s.Type === 'Audio').map(s => s.DisplayTitle || s.Codec).slice(0, 3).join(', ')],
-    ['Subtitles', streams.filter(s => s.Type === 'Subtitle').map(s => s.DisplayTitle || s.Language).slice(0, 4).join(', ')],
+    ['Subtitles', streams.filter(s => s.Type === 'Subtitle' && supportedSubtitleLanguage(s.Language)).map(s => s.DisplayTitle || s.Language).slice(0, 4).join(', ')],
     ['Video', streams.filter(s => s.Type === 'Video').map(s => s.DisplayTitle || s.Codec).slice(0, 1).join('')]
   ].filter(([, v]) => v);
   const style = accent ? { '--item-accent': accent.color, '--item-accent-text': accent.text } as React.CSSProperties : undefined;

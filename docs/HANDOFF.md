@@ -12,6 +12,15 @@ the server updater tracks the latest stable GitHub Release. Verify the published
 tag and update assets, the deployed gateway version, and the public health
 endpoint before reporting success.
 
+## Release 2.5.27
+
+CrimsonFin shows only English and Romanian subtitles in playback, settings,
+and title details. A retired preference falls back to the current EN/RO
+setting. Existing subtitle files are untouched. English dubs for non-English
+episodes should appear as optional audio tracks, with original audio first
+and only standalone audio downloaded for separate-source fallback. No
+reachable standalone source for BAKI is configured.
+
 ## Release 2.5.26
 
 The marker endpoint reads both timestamp formats from Intro Skipper, preserves

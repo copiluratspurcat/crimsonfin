@@ -80,6 +80,7 @@ export function createMockServer({ dist = path.join(ROOT, 'dist'), art = path.jo
     { Type: 'Audio', DisplayTitle: 'Japanese 2.0', Language: 'jpn', Index: 2 },
     { Type: 'Subtitle', DisplayTitle: 'Romanian', Index: 3, Language: 'rum', Codec: 'srt' }, { Type: 'Subtitle', DisplayTitle: 'English', Index: 4, Language: 'eng', Codec: 'srt' },
     { Type: 'Subtitle', DisplayTitle: 'English backup', Index: 5, Language: 'en-US', Codec: 'srt' },
+    { Type: 'Subtitle', DisplayTitle: 'Japanese subtitles', Index: 6, Language: 'jpn', Codec: 'srt' },
     ...(item.Id === id(203) ? [{ Type: 'Subtitle', DisplayTitle: 'English styled', Index: 7, Language: 'eng', Codec: 'ass', IsDefault: true }] : [])
   ] }] });
 

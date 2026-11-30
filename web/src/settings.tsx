@@ -50,7 +50,7 @@ function General() {
     <div className="setting"><span className="setting-text"><strong>Theme</strong><small>Crimson, Midnight Blue, Forest Green or Violet</small></span><ThemePicker /></div>
     <h2 className="section-title">Subtitles & playback</h2>
     <Choice name="subtitleLanguage" label="Subtitle language" hint="Used automatically when a title has it. Picking a track in the player updates this."
-      options={subtitleLanguages as [string, string][]} />
+      options={subtitleLanguages} />
     <Choice name="subtitleSize" label="Subtitle size" options={[['normal', 'Normal'], ['large', 'Large'], ['xlarge', 'Extra large']]} />
     <Choice name="subtitleBackground" label="Subtitle background" hint="A solid plate keeps subtitles readable on bright scenes"
       options={[['solid', 'Solid'], ['shadow', 'Shadow only'], ['none', 'None']]} />

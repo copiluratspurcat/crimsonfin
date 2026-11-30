@@ -6,7 +6,7 @@ import { buildHlsUrl } from './hls-url';
 import { ArrowLeft, Captions, Clapperboard, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings2, SkipForward, SlidersHorizontal, Volume2, VolumeX, X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { requestDeadline, api, itemArt, queryClient, statusOf, type PageResult } from './lib';
-import { languageKey, setPrefs, usePrefs } from './prefs';
+import { languageKey, setPrefs, supportedSubtitleLanguage, usePrefs } from './prefs';
 
 type StreamInfo = {
   Index: number;
@@ -43,7 +43,7 @@ const formatTime = (s: number) => {
 };
 function isStyledSubtitle(s?: StreamInfo) { return STYLED_SUBS.has((s?.Codec || '').toLowerCase()); }
 
-function isSubtitleUsable(s: StreamInfo) { return s.Type === 'Subtitle' && TEXT_SUBS.has((s.Codec || '').toLowerCase()); }
+function isSubtitleUsable(s: StreamInfo) { return s.Type === 'Subtitle' && !!supportedSubtitleLanguage(s.Language) && TEXT_SUBS.has((s.Codec || '').toLowerCase()); }
 
 declare global {
   interface Window {
@@ -234,7 +234,7 @@ function EpisodePlayer({ item, onClose, onNext, fullscreen, toggleFullscreen }: 
     setFailedSubtitles([]);
     if (value === 'off') setPrefs({ subtitleLanguage: 'off' });
     else if (value !== 'auto') {
-      const lang = languageKey(subtitleTracks.find(s => String(s.Index) === value)?.Language);
+      const lang = supportedSubtitleLanguage(subtitleTracks.find(s => String(s.Index) === value)?.Language);
       if (lang) setPrefs({ subtitleLanguage: lang });
     }
   }
