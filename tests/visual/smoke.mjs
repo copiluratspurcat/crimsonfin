@@ -55,9 +55,9 @@ async function run(mode, executablePath) {
   const tab = async name => { const ok = await clickText('.topnav button', name); await wait(800); return ok; };
 
   try {
-    // Start with a manual subtitle preference to verify the language switch replaces it.
+    // Start with a retired language preference to verify it migrates to the current title language.
     await page.goto(base, { waitUntil: 'networkidle0' });
-    await evaluate(() => localStorage.setItem('crimsonfin.prefs', JSON.stringify({ subtitleLanguage: 'off', titleLanguage: 'en' })));
+    await evaluate(() => localStorage.setItem('crimsonfin.prefs', JSON.stringify({ subtitleLanguage: 'fr', titleLanguage: 'en' })));
     await page.reload({ waitUntil: 'networkidle0' }); await wait(600);
 
     // Both title variants are served by the mock under the same item ID.
@@ -228,6 +228,11 @@ async function run(mode, executablePath) {
       select.value = value;
       select.dispatchEvent(new Event('change', { bubbles: true }));
     }, subtitles, value);
+    check('The player lists only English and Romanian subtitle tracks', await evaluate(selector => {
+      const options = [...document.querySelectorAll(selector)[1].options];
+      return options.some(o => o.value === '3') && options.some(o => o.value === '5') &&
+        !options.some(o => o.value === '6');
+    }, subtitles));
     await selectSubtitle('off');
     await selectSubtitle('auto');
     await page.click('[aria-label="Close options"]');

@@ -3,8 +3,7 @@ import { useSyncExternalStore } from 'react';
 /** Display and playback preferences remembered on this device. */
 export type Prefs = {
   titleLanguage: 'en' | 'ro';
-  /** Preferred subtitle language: an ISO 639 code ('ro', 'en', 'fr', …) or 'off'. */
-  subtitleLanguage: string;
+  subtitleLanguage: 'ro' | 'en' | 'off';
   subtitleSize: 'normal' | 'large' | 'xlarge';
   subtitleBackground: 'solid' | 'shadow' | 'none';
   autoplayNext: boolean;
@@ -12,10 +11,15 @@ export type Prefs = {
 const defaults: Prefs = { titleLanguage: 'ro', subtitleLanguage: 'ro', subtitleSize: 'normal', subtitleBackground: 'solid', autoplayNext: true };
 const key = 'crimsonfin.prefs';
 const listeners = new Set<() => void>();
-let current: Prefs = load();
 
 function load(): Prefs {
-  try { return { ...defaults, ...JSON.parse(localStorage.getItem(key) || '{}') }; } catch { return { ...defaults }; }
+  try {
+    const stored = { ...defaults, ...JSON.parse(localStorage.getItem(key) || '{}') };
+    const selected = typeof stored.subtitleLanguage === 'string' ? stored.subtitleLanguage : '';
+    const titleLanguage = stored.titleLanguage === 'en' ? 'en' : 'ro';
+    return { ...stored, titleLanguage,
+      subtitleLanguage: selected === 'off' ? 'off' : supportedSubtitleLanguage(selected) ?? titleLanguage };
+  } catch { return { ...defaults }; }
 }
 export function getPrefs() { return current; }
 export function setPrefs(patch: Partial<Prefs>) {
@@ -40,7 +44,13 @@ export function languageKey(value?: string) {
   if (known) return known;
   try { return new Intl.Locale(v).language; } catch { return v; }
 }
-export const subtitleLanguages: [string, string][] = [
-  ['ro', 'Romanian'], ['en', 'English'], ['fr', 'French'], ['de', 'German'], ['es', 'Spanish'], ['it', 'Italian'],
-  ['hu', 'Hungarian'], ['ja', 'Japanese'], ['pt', 'Portuguese'], ['ru', 'Russian'], ['off', 'Off']
+export function supportedSubtitleLanguage(value?: string) {
+  const language = languageKey(value);
+  return language === 'en' || language === 'ro' ? language : undefined;
+}
+
+export const subtitleLanguages: [Prefs['subtitleLanguage'], string][] = [
+  ['ro', 'Romanian'], ['en', 'English'], ['off', 'Off']
 ];
+
+let current: Prefs = load();
