@@ -218,7 +218,7 @@ async function run(mode, executablePath) {
     const cc = () => evaluate(() => document.querySelector('.player [aria-pressed][aria-label*="ubtitle"]')?.getAttribute('aria-pressed'));
     check('Auto retries a broken subtitle with a same-language track and loads its cues', await evaluate(() => {
       const track = document.querySelector('.player video track');
-      return track?.src.endsWith('/5/Stream.vtt') && track.track.mode === 'showing' && track.track.cues?.length === 1;
+      return track?.src.endsWith('/5/Stream.vtt') && track.track.mode === 'showing' && track.track.cues?.length === 5;
     }));
     const optionsButton = '[aria-label="Audio, subtitles and quality"]';
     await page.click(optionsButton);
@@ -233,6 +233,39 @@ async function run(mode, executablePath) {
       return options.some(o => o.value === '3') && options.some(o => o.value === '5') &&
         !options.some(o => o.value === '6');
     }, subtitles));
+    const captions = () => evaluate(() => {
+      const track = document.querySelector('.player video track').track;
+      return Array.from(track.cues, cue => [cue.startTime, cue.endTime, cue.text, cue.line]);
+    });
+    const original = [
+      [0, 3, 'Test subtitle', 'auto'],
+      [2.6, 3.3, 'Next spoken line', 'auto'],
+      [4, 5, 'Test subtitle', 'auto'],
+      [4, 5, 'Test subtitle', 10],
+      [6, 7, '<i>Sign translation</i>', 'auto']
+    ];
+    check('Duplicate and contiguous cues combine while dialogue and positioned repeats stay intact',
+      JSON.stringify(await captions()) === JSON.stringify(original));
+    const offset = value => evaluate(value => {
+      const input = document.querySelector('[aria-label="Subtitle timing offset in seconds"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }, value);
+    await offset(-3);
+    check('An early timing offset discards elapsed captions instead of flashing them at zero',
+      JSON.stringify((await captions()).map(cue => cue[2])) === JSON.stringify(original.slice(1).map(cue => cue[2])));
+    await offset(0);
+    check('Reset restores clean original timings after a negative offset',
+      JSON.stringify(await captions()) === JSON.stringify(original));
+    await page.click('.player-panel .sync input[type=checkbox]');
+    await page.waitForFunction(() => [...document.querySelectorAll('.player-panel button')].some(b => b.textContent === 'Apply synced timing'));
+    check('A ready alignment leaves active captions alone until explicitly applied',
+      JSON.stringify(await captions()) === JSON.stringify(original));
+    await clickText('.player-panel button', 'Apply synced timing');
+    await page.waitForFunction(() => document.querySelector('video track')?.track.cues?.[0]?.text === 'Synced subtitle');
+    check('Applying synced timing activates one caption track', await evaluate(() =>
+      [...document.querySelector('video').textTracks].filter(track => track.mode === 'showing').length === 1));
     await selectSubtitle('off');
     await selectSubtitle('auto');
     await page.click('[aria-label="Close options"]');
