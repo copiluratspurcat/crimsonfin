@@ -88,6 +88,7 @@ export function createMockServer({ dist = path.join(ROOT, 'dist'), art = path.jo
   const types = { '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
   if (!existsSync(path.join(DIST, 'index.html'))) throw new Error('No built app in ' + DIST + ': run npm run build first');
   return http.createServer((req, res) => {
+    res.setHeader('content-security-policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; frame-src 'self' blob:; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'");
     const url = new URL(req.url, 'http://x'); const p = url.pathname;
     const subtitle = p.match(/^\/jellyfin\/Videos\/\w+\/\w+\/Subtitles\/(\d+)\/Stream\.vtt$/);
     if (subtitle) {

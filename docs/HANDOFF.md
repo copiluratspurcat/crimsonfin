@@ -267,3 +267,9 @@ published compressed metadata export.
   then sign in with your own Jellyfin account.
 - Desktop app against the dev server: `CRIMSONFIN_DEV_URL=http://127.0.0.1:5173 npm run desktop:dev`
   (only works when unpackaged).
+
+## Reading library (2.5.30)
+- Added Books, Comics and Manga shelves, in-app Foliate/PDF.js reader and five-type FileList search/request routing. See docs/READING.md for formats and limits.
+- Reader progress is browser-local. FileList groups reading releases in Books/Docs; chosen type sets the destination. Live API credentials verified; no real book download was queued for testing.
+- Vite replaces Emscripten dynamic function wrappers with closures so CBR works under the existing strict CSP. Reader frames cannot run scripts.
+- Live reading roots configured on ADATA and WD1TBLU. Release 2.5.30 deployment requested by owner.

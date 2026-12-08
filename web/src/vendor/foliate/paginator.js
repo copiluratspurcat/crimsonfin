@@ -665,7 +665,7 @@ export class Paginator extends HTMLElement {
     }
     #createView() {
         if (this.#view) {
-            this.#view.destroy()
+            this.#view?.destroy()
             this.#container.removeChild(this.#view.element)
         }
         this.#view = new View({
@@ -1120,7 +1120,7 @@ export class Paginator extends HTMLElement {
     }
     destroy() {
         this.#observer.unobserve(this)
-        this.#view.destroy()
+        this.#view?.destroy()
         this.#view = null
         this.sections[this.#index]?.unload?.()
         this.#mediaQuery.removeEventListener('change', this.#mediaQueryListener)
