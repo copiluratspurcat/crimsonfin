@@ -4,7 +4,7 @@ const media = new Map([
   ['4', 'Filme HD'], ['6', 'Filme 4K'], ['19', 'Filme HD-RO'],
   ['20', 'Filme Blu-Ray'], ['25', 'Filme 3D'], ['26', 'Filme 4K Blu-Ray'],
   ['21', 'Seriale HD'], ['23', 'Seriale SD'], ['27', 'Seriale 4K'],
-  ['24', 'Anime']
+  ['15', 'Desene'], ['24', 'Anime']
 ]);
 const normalize = value => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 const categoryIds = new Map();
@@ -14,6 +14,8 @@ for (const [id, label] of media) {
   const english = label.replace(/^Filme /, 'Movies ').replace(/^Seriale /, 'TV-Series ');
   categoryIds.set(normalize(english), id);
 }
+categoryIds.set('animation', '15');
+categoryIds.set('cartoons', '15');
 
 /** True when a category value is absent or blank (treated as "not declared"). */
 export function isBlankCategory(value) {

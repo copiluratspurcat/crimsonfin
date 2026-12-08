@@ -12,6 +12,13 @@ the server updater tracks the latest stable GitHub Release. Verify the published
 tag and update assets, the deployed gateway version, and the public health
 endpoint before reporting success.
 
+## Unreleased (fix/filelist-cartoon-category)
+
+- Include FileList category `15` (`Desene` / `Cartoons` / `Animation`) in default
+  FileList search (`server/filelist-categories.mjs`) and update the FileList search
+  UI copy in `web/src/requests.tsx` to mention cartoons. Deployed directly to
+  `~/CrimsonFin-Client` and restarted `crimsonfin.service` on `hoesmad`.
+
 ## Release 2.5.27
 
 CrimsonFin shows only English and Romanian subtitles in playback, settings,

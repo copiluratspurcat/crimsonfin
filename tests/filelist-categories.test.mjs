@@ -4,10 +4,13 @@ import { allowedFilelistCategories, isFilelistMediaCategory } from '../server/fi
 import { parseFilelistApiResults } from '../server/filelist-api.mjs';
 import { parseFilelistRss } from '../server/filelist-rss.mjs';
 
-test('default search excludes separate Desene and Docs categories', () => {
+test('default search includes Desene/Cartoons (15) and excludes Docs (16)', () => {
   const all = allowedFilelistCategories('').split(',');
-  assert.ok(!all.includes('15') && !all.includes('16'));
-  assert.equal(isFilelistMediaCategory('Desene'), false);
+  assert.ok(all.includes('15'));
+  assert.ok(!all.includes('16'));
+  assert.equal(isFilelistMediaCategory('Desene'), true);
+  assert.equal(isFilelistMediaCategory('Animation'), true);
+  assert.equal(isFilelistMediaCategory('Cartoons'), true);
   assert.equal(isFilelistMediaCategory('16'), false);
 });
 
@@ -41,8 +44,9 @@ test('RSS results require an allowed category', () => {
 test('English labels from the live API map to the same allowed category IDs', () => {
   const labels = ['Movies 4K', 'Movies HD', 'Movies Blu-Ray', 'Movies HD-RO',
     'Movies 4K Blu-Ray', 'Movies SD', 'TV-Series HD', 'TV-Series SD', 'Anime',
-    'Games', 'Documentaries', 'Movies Other'];
+    'Animation', 'Cartoons', 'Games', 'Documentaries', 'Movies Other'];
   const rows = labels.map((category, index) => ({ id: index + 1, name: 'Release ' + index, category }));
-  assert.deepEqual(parseFilelistApiResults(rows).results.map(row => row.category), labels.slice(0, 9));
+  assert.deepEqual(parseFilelistApiResults(rows).results.map(row => row.category), labels.slice(0, 11));
   assert.deepEqual(parseFilelistApiResults(rows, '21').results.map(row => row.category), ['TV-Series HD']);
+  assert.deepEqual(parseFilelistApiResults(rows, '15').results.map(row => row.category), ['Animation', 'Cartoons']);
 });

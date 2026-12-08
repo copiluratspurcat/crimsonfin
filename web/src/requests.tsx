@@ -61,7 +61,7 @@ export function RequestsPage({ user, onShowDownloads }: { user: Account; onShowD
         </form>
         <div className="panel">
           <h2>Find it on FileList</h2>
-          <p className="muted">Search movies, shows and anime. Pick a result to use its title in your request.</p>
+          <p className="muted">Search movies, shows, cartoons and anime. Pick a result to use its title in your request.</p>
           {user.isAdmin && <label className="field"><span>Download as</span>
             <select value={queueKind} onChange={e => setQueueKind(e.target.value as 'movie' | 'series')}>
               <option value="movie">Movie · Movies library</option><option value="series">Show · Shows library</option></select></label>}
@@ -80,7 +80,7 @@ export function RequestsPage({ user, onShowDownloads }: { user: Account; onShowD
                 {filelistSettings.data?.downloaderConfigured && <button className="btn small primary" disabled={queue.isPending}
                   onClick={() => queue.mutate({ id: r.id, kind: queueKind })}>Download on server</button>}
               </span>}
-            </li>)}</ul> : <Empty>No matching movies, shows or anime.</Empty>)}
+            </li>)}</ul> : <Empty>No matching movies, shows, cartoons or anime.</Empty>)}
           {queue.isSuccess && <p className="success" role="status">Queued as {queue.data?.kind === 'series' ? 'show' : 'movie'}{queue.data?.classifiedAsShow ? ' (auto-detected)' : ''} to {queue.data?.drive || 'the selected drive'} · {queue.data?.folder || 'the Jellyfin library'}.</p>}
           {queue.error && <p className="error" role="alert">{queue.error.message}</p>}
           {user.isAdmin && <button className="btn" onClick={onShowDownloads}><DownloadCloud aria-hidden /> View download progress</button>}
