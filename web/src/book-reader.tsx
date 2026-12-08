@@ -45,7 +45,13 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
     return () => { disposed = true; abort.abort(); document.removeEventListener('keydown', keyboard); view.close(); view.book?.destroy?.(); view.remove(); viewRef.current = null; document.body.style.overflow = oldOverflow; previousFocus?.focus(); };
   }, [item.id, userId]);
   useEffect(() => { viewRef.current?.renderer?.setStyles?.(`html { font-size: ${font}px !important; color: ${dark ? '#eee5d6' : '#24211e'}; background: ${dark ? '#201d22' : '#f5f0e5'}; } body { line-height: 1.65; }`); }, [font, dark]);
-  return <section className="book-reader" role="dialog" aria-modal="true" aria-label={`Reading ${item.title}`}>
+  return <section className="book-reader" role="dialog" aria-modal="true" aria-label={`Reading ${item.title}`} onKeyDown={e => {
+      if (e.key !== 'Tab') return;
+      const controls = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled)'));
+      const first = controls[0], last = controls[controls.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+      if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+    }}>
     <header className="reader-toolbar"><button autoFocus onClick={onClose}>Close reader</button><strong>{item.title}</strong>
       <select aria-label="Chapter or page" defaultValue="" disabled={loading} onChange={e => action(v => v.goTo(e.target.value))}><option value="" disabled>Chapters / pages</option>{toc.map((t,i) => <option key={i} value={t.href}>{t.label}</option>)}</select>
       <button aria-label="Decrease font size" onClick={() => setFont(n => Math.max(12, n - 2))}>A−</button><button aria-label="Increase font size" onClick={() => setFont(n => Math.min(40, n + 2))}>A+</button>

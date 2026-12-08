@@ -1,3 +1,4 @@
+import { mediaLabels, type MediaKind } from './media-type';
 import { FileListRelease } from './filelist-release';
 import { bestSeedCount } from './filelist-presentation';
 import { useEffect, useRef, useState } from 'react';
@@ -21,7 +22,7 @@ export function AdminSection() {
     void qc.invalidateQueries({ queryKey: ['downloadManager'] });
   };
   const mutate = useMutation({
-    mutationFn: (arg: { id: string; status: string; kind?: 'movie' | 'series' }) => api<{ ok: boolean }>(`/api/requests/${arg.id}`, {
+    mutationFn: (arg: { id: string; status: string; kind?: MediaKind }) => api<{ ok: boolean }>(`/api/requests/${arg.id}`, {
       method: 'PATCH', body: JSON.stringify({ status: arg.status, ...(arg.kind ? { kind: arg.kind } : {}) }), signal: requestDeadline(50000) }),
     onSettled: refresh
   });
@@ -70,7 +71,7 @@ export function AdminSection() {
     {list.length ? <ul className="list">{list.map(r => <li key={r.id} className="review">
       <div className="list-row">
         <span className="list-text"><strong>{r.title}</strong>
-          <small>{r.user_name} · {r.kind === 'movie' ? 'Movie' : 'Show'}{r.year ? ' · ' + r.year : ''} · {r.notes || 'No notes'}</small></span>
+          <small>{r.user_name} · {mediaLabels[r.kind]}{r.year ? ' · ' + r.year : ''} · {r.notes || 'No notes'}</small></span>
         <label className="select"><select disabled={busy} aria-label={`Status for ${r.title}`} value={r.status} onChange={e => mutate.mutate({ id: r.id, status: e.target.value })}>
           <option value="pending">Pending</option><option value="approved">Approved</option>
           <option value="rejected">Declined</option><option value="fulfilled">Fulfilled</option></select></label>
@@ -86,8 +87,8 @@ export function AdminSection() {
             <Search aria-hidden /> {selectionId === r.id ? 'Hide releases' : 'Choose release'}</button>
           <button className="btn small" disabled={busy} onClick={() => retry.mutate(r.id)}><RefreshCw aria-hidden /> {retry.isPending ? 'Searching…' : 'Retry search'}</button>
           <label className="select small"><span>Type:</span><select disabled={busy} value={r.kind} aria-label="Media type"
-            onChange={e => mutate.mutate({ id: r.id, status: r.status, kind: e.target.value as 'movie' | 'series' })}>
-            <option value="movie">Movie</option><option value="series">Show</option></select></label>
+            onChange={e => mutate.mutate({ id: r.id, status: r.status, kind: e.target.value as MediaKind })}>
+            <option value="movie">Movie</option><option value="series">Show</option><option value="book">Book</option><option value="comic">Comic Book</option><option value="manga">Manga</option></select></label>
         </span>}
       </div>}
       {selectionId === r.id && r.status === 'approved' && <div className="release-picker">

@@ -36,3 +36,23 @@ test('library excludes symlinks, partial files and non-reading files; serves onl
  await rm(path.join(root,'Complete.pdf'));await symlink('/etc/passwd',path.join(root,'Complete.pdf'));
  assert.equal((await fetch(url+data.items[0].id)).status,404);
 });
+test('five search types map to reading, movie and show scopes', () => {
+ for (const kind of ['book','comic','manga']) assert.equal(allowedFilelistCategories('',kind),'29,16');
+ const movies=allowedFilelistCategories('','movie').split(',');
+ const shows=allowedFilelistCategories('','series').split(',');
+ assert.ok(movies.includes('4'));assert.ok(!movies.includes('21'));assert.ok(shows.includes('21'));assert.ok(!shows.includes('4'));
+});
+
+test('book, comic and manga torrents route to their own storage and accept text metadata', async () => {
+ const { createDownloadManager } = await import('../server/download-manager.mjs');
+ const folders={book:'/mnt/TEST/Books',comic:'/mnt/TEST/Comics',manga:'/mnt/TEST/Manga'};
+ let destination;
+ const manager=createDownloadManager({env:{QBIT_USERNAME:'test',QBIT_PASSWORD:'test'},storageProvider:()=>[{id:'TEST',name:'TEST',freeBytes:10*1024**3,bookFolder:folders.book,comicFolder:folders.comic,mangaFolder:folders.manga}],fetchImpl:async(url,init)=>{
+  if(url.pathname==='/api/v2/auth/login')return new Response('Ok.',{headers:{'set-cookie':'SID=test;'}});
+  if(url.pathname==='/api/v2/torrents/info')return Response.json([]);
+  if(url.pathname==='/api/v2/torrents/add'){destination=init.body.get('savepath');assert.equal(init.body.get('autoTMM'),'false');return new Response('Ok.');}
+  throw new Error('Unexpected qBittorrent request');
+ }});
+ const torrent=bencode({info:{name:'Example',files:[{length:20,path:['Example.epub']},{length:4,path:['file_id.diz']}]}});
+ for(const kind of Object.keys(folders)){await manager.queueTorrentFile(torrent,kind);assert.equal(destination,folders[kind]);}
+});

@@ -6,6 +6,7 @@ const normal = title => String(title || '').normalize('NFKD').replace(/[\u0300-\
 const safeError = message => String(message || 'Unable to process release').replace(/(passkey|token|apikey)=[^\s&]+/ig,'$1=[hidden]').slice(0,200);
 const err = (text,code=400)=>Object.assign(new Error(text),{status:code});
 const stamp=()=>Date.now();
+const isReading = kind => ['book','comic','manga'].includes(kind);
 
 export function chooseExactRelease(request, result) {
   const wanted=normal(request.title);
@@ -102,14 +103,14 @@ export function createRequestFulfillment({db,filelist,downloadManager,lookupOrig
     if(prev && active(prev.state) && prev.state!=='searching')return prev; // never queue twice
     let releases=results;
     if(!releases){
-      releases=await filelist.search(searchTerm(request),userId);
+      releases=await filelist.search(searchTerm(request),userId,'',request.kind);
     }
     const selected=releases?.results?.find(r=>r.id===String(releaseId)&&r.downloadable);
     if(!selected)throw err('This release is not available. Search again.',404);
     // Determine media type from torrent CONTENTS, never from the request's
     // potentially wrong Movie/TV dropdown.
     const bytes=await filelist.torrentFor(userId,selected.id);
-    const layout=classifyTorrent(bytes,selected.name,'movie');
+    const layout=classifyTorrent(bytes,selected.name,isReading(request.kind) ? request.kind : 'movie');
     const advertised=selected.name.match(/(?:^|[._\s-])S(\d{1,2})(?=[._\s-]|$)/i);
     const actualName=parseTorrentInfo(bytes).rootName.match(/(?:^|[._\s-])S(\d{1,2})(?=[._\s-]|$)/i);
     const claimed=advertised?Number(advertised[1]):null;
@@ -150,10 +151,10 @@ export function createRequestFulfillment({db,filelist,downloadManager,lookupOrig
     inFlight.add(requestId);
     try{
       const q=searchTerm(request);
-      let options=await filelist.search(q,userId);
+      let options=await filelist.search(q,userId,'',request.kind);
       let selected=chooseExactRelease(request,options);
       if(!selected && q.toLowerCase()!==request.title.trim().toLowerCase()) {
-        const specific=await filelist.search(request.title.slice(0,99),userId);
+        const specific=await filelist.search(request.title.slice(0,99),userId,'',request.kind);
         const matched=chooseExactRelease(request,specific);
         if(matched){options=specific;selected=matched}
       }
@@ -165,7 +166,7 @@ export function createRequestFulfillment({db,filelist,downloadManager,lookupOrig
       const id = imdbId(selected.imdb);
       // Only consider a dub when an exact release anchors the existing approval.
       // An unconfirmed match or provider failure keeps the approved release.
-      if (lookupOriginalLanguage && id && audioDetails(selected)) {
+      if (!isReading(request.kind) && lookupOriginalLanguage && id && audioDetails(selected)) {
         try {
           const original = await lookupOriginalLanguage(id, request.kind);
           if (original && original !== 'en') {
@@ -195,7 +196,7 @@ export function createRequestFulfillment({db,filelist,downloadManager,lookupOrig
   async function options(requestId,userId){
     const request=find(requestId);
     if(!request || request.status!=='approved')throw err('Approve the request first',409);
-    const result=await filelist.search(searchTerm(request),userId);
+    const result=await filelist.search(searchTerm(request),userId,'',request.kind);
     return {requestId,query:searchTerm(request),results:result.results||[],source:result.source};
   }
   async function select(requestId,userId,releaseId){

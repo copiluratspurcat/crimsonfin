@@ -29,7 +29,9 @@ export function isBlankCategory(value) {
  * well-formed ids outside the media list are dropped (possibly leaving none).
  */
 export function allowedFilelistCategories(requested, scope = 'video') {
-  const allowed = scope === 'reading' ? reading : media;
+  const allowed = ['reading', 'book', 'comic', 'manga'].includes(scope) ? reading
+    : scope === 'movie' ? new Map([...media].filter(([id]) => !['21','23','27'].includes(id)))
+    : scope === 'series' ? new Map([...media].filter(([id]) => ['21','23','27','15','24'].includes(id))) : media;
   if (!requested || !String(requested).trim()) return [...allowed.keys()].join(',');
   const ids = String(requested).split(',').map(id => id.trim()).filter(Boolean);
   if (ids.some(id => !/^\d{1,3}$/.test(id))) {

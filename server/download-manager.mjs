@@ -213,7 +213,7 @@ export function createDownloadManager({
     }
   }
   async function isInLibrary(torrent, kind) {
-    const field = kind === 'movie' ? 'movieFolder' : kind === 'series' ? 'seriesFolder' : null;
+    const field = ['movie','series','book','comic','manga'].includes(kind) ? kind + 'Folder' : null;
     if (!field || Number(torrent.progress) !== 1 || !torrentHash.test(String(torrent.hash)) ||
         typeof torrent.save_path !== 'string' || !path.isAbsolute(torrent.save_path) ||
         /moving|checking|missingFiles|error/i.test(torrent.state || '')) return false;
@@ -223,7 +223,8 @@ export function createDownloadManager({
     const res = await api('/api/v2/torrents/files?' + new URLSearchParams({ hash: torrent.hash }));
     const files = await res.json();
     if (!Array.isArray(files)) return false;
-    const videoFiles = files.filter(file => file?.priority !== 0 && /\.(?:mkv|mp4|m4v|avi|webm|ts)$/i.test(file?.name || ''));
+    const extension = ['book','comic','manga'].includes(kind) ? /\.(?:pdf|epub|cbz|cbr|mobi|azw3)$/i : /\.(?:mkv|mp4|m4v|avi|webm|ts)$/i;
+    const videoFiles = files.filter(file => file?.priority !== 0 && extension.test(file?.name || ''));
     if (!videoFiles.length) return false;
     for (const file of videoFiles) {
       if (path.isAbsolute(file.name) || file.progress !== 1 || !Number.isSafeInteger(file.size) || file.size <= 0) return false;

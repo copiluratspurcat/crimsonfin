@@ -689,7 +689,7 @@ export function createAppServer(options = {}) {
           verifyMutation(req); await refreshIdentity(user);
           const data = await bodyJson(req);
           const title = String(data.title || '').trim();
-          if (title.length < 2 || title.length > 180 || !['movie', 'series'].includes(data.kind)) failure('Valid movie/series title and type are required');
+          if (title.length < 2 || title.length > 180 || !['movie', 'series', 'book', 'comic', 'manga'].includes(data.kind)) failure('Valid title and media type are required');
           const year = data.year === '' || data.year == null ? null : Number(data.year);
           if (year !== null && (!Number.isInteger(year) || year < 1888 || year > 2100)) failure('Invalid year');
           const notes = String(data.notes || '').trim().slice(0, 500);
@@ -713,7 +713,7 @@ export function createAppServer(options = {}) {
           const existing = db.prepare('SELECT * FROM requests WHERE id=?').get(requestManage[1]);
           if (!existing) failure('Request not found', 404);
           if (form.kind !== undefined) {
-            if (!['movie','series'].includes(form.kind)) failure('Invalid media type');
+            if (!['movie','series','book','comic','manga'].includes(form.kind)) failure('Invalid media type');
             const job = requestsFlow.get(requestManage[1]);
             if (job && ['queued','downloading','completed'].includes(job.state)) failure('Cannot reclassify a request that is already downloading', 409);
             db.prepare('UPDATE requests SET kind=? WHERE id=?').run(form.kind, requestManage[1]);
@@ -751,8 +751,9 @@ export function createAppServer(options = {}) {
         if (pathname === '/api/filelist/search' && req.method === 'GET') {
           const query = String(url.searchParams.get('q') || '').trim();
           const category = String(url.searchParams.get('category') || '').trim();
+          if (url.searchParams.has('kind') && !['movie','series','book','comic','manga'].includes(url.searchParams.get('kind'))) failure('Invalid search type');
           if (query.length < 2 || query.length > 100) failure('Search must have 2 to 100 characters');
-          return json(res, 200, await filelist.search(query, user.userId, category, url.searchParams.get('scope') === 'reading' ? 'reading' : 'video'));
+          return json(res, 200, await filelist.search(query, user.userId, category, url.searchParams.get('kind') || (url.searchParams.get('scope') === 'reading' ? 'reading' : 'video')));
         }
         if (pathname === '/api/admin/filelist/settings' && req.method === 'GET') {
           await requireAdmin(user);

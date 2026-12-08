@@ -5,7 +5,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = worker;
 export async function makePDF(file) {
     const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, useSystemFonts: true });
     const pdf = await task.promise;
-    if (pdf.numPages > 10000) { await pdf.destroy(); throw new Error('PDF exceeds the page limit'); }
+    if (pdf.numPages > 10000) { await task.destroy(); throw new Error('PDF exceeds the page limit'); }
     const cache = new Map();
     const sections = Array.from({ length: pdf.numPages }, (_, i) => ({
         id: String(i), size: 1,
@@ -29,6 +29,6 @@ export async function makePDF(file) {
     return { sections, metadata: { title: file.name }, rendition: { layout: 'pre-paginated' },
         toc: sections.map((s,i) => ({ label: `Page ${i+1}`, href: s.id })),
         resolveHref: href => ({ index: Number(href) }), splitTOCHref: href => [href, null], getTOCFragment: doc => doc.documentElement,
-        destroy() { for (const s of sections) s.unload(); void pdf.destroy(); }
+        destroy() { for (const s of sections) s.unload(); void task.destroy(); }
     };
 }

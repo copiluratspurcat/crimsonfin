@@ -1,3 +1,4 @@
+import { MediaTypeSelect } from './media-type';
 import { lazy, Suspense, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Search, RefreshCw } from 'lucide-react';
@@ -16,8 +17,8 @@ export function BooksPage({ user }: { user: Account }) {
   const [committed, setCommitted] = useState('');
   const [reading, setReading] = useState<ReadingItem | null>(null);
   const library = useQuery({ queryKey: ['reading'], queryFn: () => api<{ items: ReadingItem[]; configured: boolean; truncated: boolean }>('/api/reading'), refetchInterval: 15000 });
-  const catalog = useQuery({ queryKey: ['reading-search', committed], enabled: committed.length >= 2, retry: false,
-    queryFn: () => api<{ configured: boolean; source: string; results: Release[] }>('/api/filelist/search?scope=reading&q=' + encodeURIComponent(committed)) });
+  const catalog = useQuery({ queryKey: ['reading-search', committed, kind], enabled: committed.length >= 2, retry: false,
+    queryFn: () => api<{ configured: boolean; source: string; results: Release[] }>('/api/filelist/search?kind=' + kind + '&q=' + encodeURIComponent(committed)) });
   const queue = useMutation({ mutationFn: (id: string) => api<{ drive: string }>('/api/admin/filelist/queue/' + id, { method: 'POST', body: JSON.stringify({ kind }) }),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['downloadManager'] }); void library.refetch(); } });
   const progress = useQuery({ queryKey: ['downloadManager'], enabled: user.isAdmin, refetchInterval: 15000,
@@ -40,6 +41,8 @@ export function BooksPage({ user }: { user: Account }) {
       </section>
       <aside className="panel stack">
         <h2>Find something to read</h2><p className="muted">Look up titles in FileList’s Books and Docs categories. Availability depends on the tracker.</p>
+        <MediaTypeSelect readingOnly value={kind} onChange={value => { setKind(value as ReadingItem['kind']); queue.reset(); }} label="Search for" />
+        <p className="muted">FileList groups books, comics and manga together; search by title. This selection also chooses the destination library.</p>
         <form className="inline-form" onSubmit={e => { e.preventDefault(); setCommitted(search.trim()); queue.reset(); }}><input aria-label="Search FileList books" placeholder="Title, author, comic or manga…" minLength={2} maxLength={100} required value={search} onChange={e => setSearch(e.target.value)} /><button className="btn" aria-label="Search reading releases"><Search aria-hidden /></button></form>
         {catalog.isFetching && <p role="status">Searching FileList…</p>}
         {catalog.error && <p className="error" role="alert">{catalog.error.message}</p>}
