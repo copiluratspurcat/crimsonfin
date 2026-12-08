@@ -15,6 +15,7 @@ import { createDownloadManager } from './download-manager.mjs';
 import { initRequestJobs, createRequestFulfillment } from './request-fulfillment.mjs';
 
 import { createDubAudio } from './dub-audio.mjs';
+import { createReadingLibrary } from './reading-library.mjs';
 import { createSubtitleSync } from './subtitle-sync.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -204,6 +205,7 @@ export function createAppServer(options = {}) {
   const titleToken = env.TMDB_READ_ACCESS_TOKEN?.trim();
   const titleTranslations = createTitleTranslations(titleToken, fetchImpl);
   const downloadManager = createDownloadManager({ env, fetchImpl });
+  const readingLibrary = createReadingLibrary({ env, downloadManager });
   const filelist = createFilelistService({ env, db, crypto: crypt, downloadManager, fetchImpl });
   const requestsFlow = createRequestFulfillment({ db, filelist, downloadManager,
     lookupOriginalLanguage: titleToken ? async (imdb, kind) => {
@@ -426,6 +428,13 @@ export function createAppServer(options = {}) {
         if (pathname === '/api/auth/me' && req.method === 'GET') {
           await refreshIdentity(user);
           return json(res, 200, { user: { id: user.userId, name: user.userName, isAdmin: user.isAdmin }, titleTranslations: !!titleToken });
+        }
+        if (pathname === '/api/reading' && req.method === 'GET') {
+          return json(res, 200, await readingLibrary.list());
+        }
+        const readingFile = pathname.match(/^\/api\/reading\/([a-f0-9]{64})\/file$/);
+        if (readingFile && req.method === 'GET') {
+          return await readingLibrary.serve(req, res, readingFile[1], url.searchParams.get('inline') === '1');
         }
         if (pathname === '/api/library' && req.method === 'GET') {
           // Paged, sorted and filtered by Jellyfin so libraries of any size stay complete.
@@ -743,7 +752,7 @@ export function createAppServer(options = {}) {
           const query = String(url.searchParams.get('q') || '').trim();
           const category = String(url.searchParams.get('category') || '').trim();
           if (query.length < 2 || query.length > 100) failure('Search must have 2 to 100 characters');
-          return json(res, 200, await filelist.search(query, user.userId, category));
+          return json(res, 200, await filelist.search(query, user.userId, category, url.searchParams.get('scope') === 'reading' ? 'reading' : 'video'));
         }
         if (pathname === '/api/admin/filelist/settings' && req.method === 'GET') {
           await requireAdmin(user);

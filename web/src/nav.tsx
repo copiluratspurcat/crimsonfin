@@ -7,10 +7,10 @@ import { api, itemArt, useDebounced, type Account, type Item, type PageResult } 
 import { Artwork, Logo } from './ui';
 import { isTv } from './tv';
 
-export type Tab = 'home' | 'movies' | 'series' | 'mylist' | 'requests' | 'search' | 'settings' | 'downloads' | 'admin';
+export type Tab = 'books' | 'home' | 'movies' | 'series' | 'mylist' | 'requests' | 'search' | 'settings' | 'downloads' | 'admin';
 const links: { key: Tab; label: string }[] = [
   { key: 'home', label: 'Home' }, { key: 'movies', label: 'Movies' }, { key: 'series', label: 'Shows' },
-  { key: 'mylist', label: 'My list' }, { key: 'requests', label: 'Requests' }
+  { key: 'books', label: 'Books' }, { key: 'mylist', label: 'My list' }, { key: 'requests', label: 'Requests' }
 ];
 
 type NavProps = {

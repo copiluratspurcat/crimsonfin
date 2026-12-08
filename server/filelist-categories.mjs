@@ -6,9 +6,10 @@ const media = new Map([
   ['21', 'Seriale HD'], ['23', 'Seriale SD'], ['27', 'Seriale 4K'],
   ['15', 'Desene'], ['24', 'Anime']
 ]);
+const reading = new Map([['29', 'Books'], ['16', 'Docs']]);
 const normalize = value => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 const categoryIds = new Map();
-for (const [id, label] of media) {
+for (const [id, label] of [...media, ...reading]) {
   categoryIds.set(id, id);
   categoryIds.set(normalize(label), id);
   const english = label.replace(/^Filme /, 'Movies ').replace(/^Seriale /, 'TV-Series ');
@@ -27,13 +28,14 @@ export function isBlankCategory(value) {
  * Requested ids are trimmed; malformed ids are rejected with a 400, while
  * well-formed ids outside the media list are dropped (possibly leaving none).
  */
-export function allowedFilelistCategories(requested) {
-  if (!requested || !String(requested).trim()) return [...media.keys()].join(',');
+export function allowedFilelistCategories(requested, scope = 'video') {
+  const allowed = scope === 'reading' ? reading : media;
+  if (!requested || !String(requested).trim()) return [...allowed.keys()].join(',');
   const ids = String(requested).split(',').map(id => id.trim()).filter(Boolean);
   if (ids.some(id => !/^\d{1,3}$/.test(id))) {
     throw Object.assign(new Error('Invalid categories'), { status: 400 });
   }
-  return [...new Set(ids)].filter(id => media.has(id)).join(',');
+  return [...new Set(ids)].filter(id => allowed.has(id)).join(',');
 }
 
 export function isFilelistMediaCategory(value, categories = allowedFilelistCategories('')) {

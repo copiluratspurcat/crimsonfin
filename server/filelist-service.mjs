@@ -59,11 +59,11 @@ export function createFilelistService({ env, db, crypto, downloadManager, fetchI
     quota.set(userId, [...u, now]);
     quota.set('__global__', [...g, now]);
   }
-  async function search(query, userId, category = '') {
+  async function search(query, userId, category = '', scope = 'video') {
     const { username, passkey } = getCredentials();
     const api = Boolean(username && passkey);
     if (!api && !env.FILELIST_RSS_URL) return { configured: false, source: 'none', results: [] };
-    const categories = allowedFilelistCategories(category);
+    const categories = allowedFilelistCategories(category, scope);
     if (!categories) return { configured: true, source: api ? 'api' : 'rss', results: [] };
     const key = (api ? 'api:' : 'rss:') + query.toLowerCase() + ':' + categories;
     const cached = searchCache.get(key);
@@ -146,8 +146,8 @@ export function createFilelistService({ env, db, crypto, downloadManager, fetchI
   }
   async function queueTorrent(userId, torrentId, kind = 'movie') {
     if (!downloadManager) throw Object.assign(new Error('qBittorrent download manager unavailable'), { status: 503 });
-    if (!['movie', 'series'].includes(kind)) {
-      throw Object.assign(new Error('Choose Movie or TV Show'), { status: 400 });
+    if (!['movie', 'series', 'book', 'comic', 'manga'].includes(kind)) {
+      throw Object.assign(new Error('Choose Movie, TV Show, Book, Comic or Manga'), { status: 400 });
     }
     // Validate and obtain the tracker torrent before writing anything.
     const torrent = await torrentFor(userId, torrentId);
