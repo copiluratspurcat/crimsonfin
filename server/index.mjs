@@ -432,6 +432,8 @@ export function createAppServer(options = {}) {
         if (pathname === '/api/reading' && req.method === 'GET') {
           return json(res, 200, await readingLibrary.list());
         }
+        const readingCover = pathname.match(/^\/api\/reading\/([a-f0-9]{64})\/cover$/);
+        if (readingCover && req.method === 'GET') return await readingLibrary.cover(req, res, readingCover[1]);
         const readingFile = pathname.match(/^\/api\/reading\/([a-f0-9]{64})\/file$/);
         if (readingFile && req.method === 'GET') {
           return await readingLibrary.serve(req, res, readingFile[1], url.searchParams.get('inline') === '1');
