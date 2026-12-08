@@ -11,8 +11,10 @@ with zipfile.ZipFile(sys.argv[1]) as z:
  if not images: sys.exit(1)
  sys.stdout.buffer.write(z.read(images[0]))`;
 export function createCoverCache(directory) {
-  const pending = new Map(); let tail = Promise.resolve();
+  const pending = new Map(), missing = new Map(); let tail = Promise.resolve();
   return async (key, filename) => {
+    if ((missing.get(key) || 0) > Date.now()) throw new Error('No cover available');
+    if (pending.size >= 64 && !pending.has(key)) throw new Error('Cover queue busy');
     await mkdir(directory, { recursive: true });
     const output = join(directory, key + '.jpg');
     try { return await readFile(output); } catch { /* generate */ }
@@ -26,14 +28,14 @@ export function createCoverCache(directory) {
             const { stdout } = await exec('python3', ['-c', zipImage, filename], { encoding: 'buffer', timeout: 15000, maxBuffer: 20 * 1024 * 1024 });
             const { writeFile } = await import('node:fs/promises');
             await writeFile(join(temp,'source'),stdout);
-            await exec('convert', ['-limit','memory','64MiB','-limit','map','128MiB',join(temp,'source'),'[0]'].slice(0,-1).concat(['-thumbnail','600x600>',join(temp,'page.jpg')]), {timeout:15000,maxBuffer:1024*1024});
+            await exec('convert', ['-limit','memory','64MiB','-limit','map','128MiB',join(temp,'source')+'[0]','-thumbnail','600x600>',join(temp,'page.jpg')], {timeout:15000,maxBuffer:1024*1024});
           }
           const bytes = await readFile(join(temp,'page.jpg'));
           const { writeFile } = await import('node:fs/promises'); await writeFile(output,bytes);
           return bytes;
         } finally { await rm(temp,{recursive:true,force:true}); }
       });
-      tail = task.catch(()=>{}); pending.set(key,task);
+      tail = task.catch(()=>{ missing.set(key,Date.now()+3600000); }); pending.set(key,task);
       task.finally(()=>pending.delete(key)).catch(()=>{});
     }
     return pending.get(key);
