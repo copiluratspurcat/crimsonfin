@@ -353,10 +353,10 @@ export function createAppServer(options = {}) {
     if (!requested.startsWith(distDir + path.sep) && requested !== path.join(distDir, 'index.html')) return false;
     const actual = existsSync(requested) && statSync(requested).isFile() ? requested : path.join(distDir, 'index.html');
     const ext = path.extname(actual);
-    const contentTypes = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon' };
+    const contentTypes = { '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon' };
     const headers = { 'content-type': contentTypes[ext] || 'application/octet-stream', 'content-length': statSync(actual).size,
       'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
-      'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'", 'cache-control': actual.endsWith('index.html') ? 'no-store' : 'public, max-age=3600' };
+      'content-security-policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; frame-src 'self' blob:; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'", 'cache-control': actual.endsWith('index.html') ? 'no-store' : 'public, max-age=3600' };
     res.writeHead(200, headers);
     if (req.method === 'HEAD') res.end(); else createReadStream(actual).pipe(res);
     return true;

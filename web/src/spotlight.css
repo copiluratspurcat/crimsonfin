@@ -621,3 +621,27 @@ html:has(.player) { overflow: hidden; }
 
 .skip-intro.above-up-next { bottom: 222px; }
 .crimsonfin-tv .skip-intro.above-up-next { bottom: calc(415 * var(--u)); }
+
+/* Reading library shares the cinema navigation and theme. */
+.reading-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 32px; margin-top: 24px; align-items: start; }
+.reading-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 24px; }
+.reading-card { display: flex; flex-direction: column; gap: 10px; text-align: left; background: none; border: 0; color: inherit; min-width: 0; }
+.reading-card strong { overflow-wrap: anywhere; }
+.reading-card small { color: var(--text-3); }
+.reading-cover { width: 100%; aspect-ratio: 2 / 3; background: linear-gradient(140deg, #552031, #221821); border: 1px solid #884158; border-radius: 6px 12px 12px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; box-shadow: inset 7px 0 #ffffff12; }
+.reading-cover.comic { background: linear-gradient(140deg, #214458, #17242a); border-color: #42768c; }
+.reading-cover.manga { background: linear-gradient(140deg, #51452d, #292015); border-color: #82734f; }
+.reading-cover svg { width: 52px; height: 52px; }
+.book-reader { position: fixed; inset: 0; z-index: 300; background: #f5f0e5; color: #24211e; display: flex; flex-direction: column; }
+.reader-toolbar, .reader-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 24px; background: #211c20; color: #fff; }
+.reader-toolbar strong { flex: 1; min-width: 120px; max-width: 45vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reader-toolbar select, .reader-toolbar button, .reader-footer button { color: #fff; background: #393039; border: 1px solid #736473; padding: 8px 12px; border-radius: 6px; }
+.reader-toolbar select { max-width: 260px; }
+.reader-body { flex: 1; min-height: 0; position: relative; }
+.reader-body foliate-view { display: block; width: 100%; height: 100%; }
+.reader-footer { justify-content: center; }
+.reader-footer input { max-width: 360px; flex: 1; }
+.reader-error { padding: 24px; color: #8e172c; }
+.reader-loading { position: absolute; top: 20px; left: 24px; z-index: 1; }
+.books-page progress { display: block; width: 100%; margin-top: 8px; }
+@media (max-width: 950px) { .reading-layout { grid-template-columns: 1fr; } .reader-toolbar { padding: 10px; gap: 8px; } .reader-toolbar strong { max-width: 65vw; } }
