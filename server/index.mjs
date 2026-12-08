@@ -15,6 +15,7 @@ import { createDownloadManager } from './download-manager.mjs';
 import { initRequestJobs, createRequestFulfillment } from './request-fulfillment.mjs';
 
 import { createDubAudio } from './dub-audio.mjs';
+import { createReadingLibrary } from './reading-library.mjs';
 import { createSubtitleSync } from './subtitle-sync.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -204,6 +205,7 @@ export function createAppServer(options = {}) {
   const titleToken = env.TMDB_READ_ACCESS_TOKEN?.trim();
   const titleTranslations = createTitleTranslations(titleToken, fetchImpl);
   const downloadManager = createDownloadManager({ env, fetchImpl });
+  const readingLibrary = createReadingLibrary({ env, downloadManager });
   const filelist = createFilelistService({ env, db, crypto: crypt, downloadManager, fetchImpl });
   const requestsFlow = createRequestFulfillment({ db, filelist, downloadManager,
     lookupOriginalLanguage: titleToken ? async (imdb, kind) => {
@@ -351,10 +353,10 @@ export function createAppServer(options = {}) {
     if (!requested.startsWith(distDir + path.sep) && requested !== path.join(distDir, 'index.html')) return false;
     const actual = existsSync(requested) && statSync(requested).isFile() ? requested : path.join(distDir, 'index.html');
     const ext = path.extname(actual);
-    const contentTypes = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon' };
+    const contentTypes = { '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon' };
     const headers = { 'content-type': contentTypes[ext] || 'application/octet-stream', 'content-length': statSync(actual).size,
       'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
-      'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'", 'cache-control': actual.endsWith('index.html') ? 'no-store' : 'public, max-age=3600' };
+      'content-security-policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; frame-src 'self' blob:; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'", 'cache-control': actual.endsWith('index.html') ? 'no-store' : 'public, max-age=3600' };
     res.writeHead(200, headers);
     if (req.method === 'HEAD') res.end(); else createReadStream(actual).pipe(res);
     return true;
@@ -426,6 +428,13 @@ export function createAppServer(options = {}) {
         if (pathname === '/api/auth/me' && req.method === 'GET') {
           await refreshIdentity(user);
           return json(res, 200, { user: { id: user.userId, name: user.userName, isAdmin: user.isAdmin }, titleTranslations: !!titleToken });
+        }
+        if (pathname === '/api/reading' && req.method === 'GET') {
+          return json(res, 200, await readingLibrary.list());
+        }
+        const readingFile = pathname.match(/^\/api\/reading\/([a-f0-9]{64})\/file$/);
+        if (readingFile && req.method === 'GET') {
+          return await readingLibrary.serve(req, res, readingFile[1], url.searchParams.get('inline') === '1');
         }
         if (pathname === '/api/library' && req.method === 'GET') {
           // Paged, sorted and filtered by Jellyfin so libraries of any size stay complete.
@@ -680,7 +689,7 @@ export function createAppServer(options = {}) {
           verifyMutation(req); await refreshIdentity(user);
           const data = await bodyJson(req);
           const title = String(data.title || '').trim();
-          if (title.length < 2 || title.length > 180 || !['movie', 'series'].includes(data.kind)) failure('Valid movie/series title and type are required');
+          if (title.length < 2 || title.length > 180 || !['movie', 'series', 'book', 'comic', 'manga'].includes(data.kind)) failure('Valid title and media type are required');
           const year = data.year === '' || data.year == null ? null : Number(data.year);
           if (year !== null && (!Number.isInteger(year) || year < 1888 || year > 2100)) failure('Invalid year');
           const notes = String(data.notes || '').trim().slice(0, 500);
@@ -704,7 +713,7 @@ export function createAppServer(options = {}) {
           const existing = db.prepare('SELECT * FROM requests WHERE id=?').get(requestManage[1]);
           if (!existing) failure('Request not found', 404);
           if (form.kind !== undefined) {
-            if (!['movie','series'].includes(form.kind)) failure('Invalid media type');
+            if (!['movie','series','book','comic','manga'].includes(form.kind)) failure('Invalid media type');
             const job = requestsFlow.get(requestManage[1]);
             if (job && ['queued','downloading','completed'].includes(job.state)) failure('Cannot reclassify a request that is already downloading', 409);
             db.prepare('UPDATE requests SET kind=? WHERE id=?').run(form.kind, requestManage[1]);
@@ -742,8 +751,9 @@ export function createAppServer(options = {}) {
         if (pathname === '/api/filelist/search' && req.method === 'GET') {
           const query = String(url.searchParams.get('q') || '').trim();
           const category = String(url.searchParams.get('category') || '').trim();
+          if (url.searchParams.has('kind') && !['movie','series','book','comic','manga'].includes(url.searchParams.get('kind'))) failure('Invalid search type');
           if (query.length < 2 || query.length > 100) failure('Search must have 2 to 100 characters');
-          return json(res, 200, await filelist.search(query, user.userId, category));
+          return json(res, 200, await filelist.search(query, user.userId, category, url.searchParams.get('kind') || (url.searchParams.get('scope') === 'reading' ? 'reading' : 'video')));
         }
         if (pathname === '/api/admin/filelist/settings' && req.method === 'GET') {
           await requireAdmin(user);

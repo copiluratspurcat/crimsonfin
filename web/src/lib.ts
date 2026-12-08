@@ -14,7 +14,7 @@ export type Item = {
 };
 export type PageResult = { Items: Item[]; TotalRecordCount: number };
 export type RequestEntry = {
-  id: string; user_name: string; title: string; kind: 'movie' | 'series'; year?: number; notes: string;
+  id: string; user_name: string; title: string; kind: 'movie' | 'series' | 'book' | 'comic' | 'manga'; year?: number; notes: string;
   status: 'pending' | 'approved' | 'rejected' | 'fulfilled'; created_at: number;
   download_state?: string | null; download_detail?: string | null; release_name?: string | null; destination?: string | null;
 };

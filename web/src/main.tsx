@@ -12,6 +12,7 @@ import { enableTvNavigation, isTv } from './tv';
 import './spotlight.css';
 
 // Loaded on demand: the player (with hls.js) and the less-visited pages stay out of the first download.
+const BooksPage = lazy(() => import('./books').then(m => ({ default: m.BooksPage })));
 const Player = lazy(() => import('./player').then(m => ({ default: m.Player })));
 const RequestsPage = lazy(() => import('./requests').then(m => ({ default: m.RequestsPage })));
 const SettingsPage = lazy(() => import('./settings').then(m => ({ default: m.SettingsPage })));
@@ -149,6 +150,7 @@ function App() {
       {keep('series', <LibraryPage kind="series" nextUp={upcoming.filter(i => i.Type === 'Episode')} {...nav} />)}
       {keep('mylist', <MyListPage watching={recent} loadingWatching={resume.isPending} watchingError={resume.error?.message} retryWatching={() => void resume.refetch()} {...nav} />)}
       {!selected && <Suspense fallback={pageFallback}>
+        {tab === 'books' && <BooksPage user={user} />}
         {tab === 'search' && <SearchPage initial={searchTerm} {...nav} />}
         {tab === 'requests' && <RequestsPage user={user} onShowDownloads={() => goTab(user.isAdmin ? 'downloads' : 'requests')} />}
         {(tab === 'settings' || tab === 'downloads' || tab === 'admin') && <SettingsPage user={user} tab={tab} onTab={goTab} onSignOut={() => logout.mutate()} />}

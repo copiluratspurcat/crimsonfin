@@ -9,7 +9,8 @@ const GiB = 1024 ** 3;
 const SAFE_MARGIN = 2 * GiB;
 const DEFAULT_FOLDERS = {
   movie: ['/mnt/ADATA/Movies', '/mnt/WD1TBLU/movies'],
-  series: ['/mnt/ADATA/Shows', '/mnt/ADATA/TV Shows', '/mnt/WD1TBLU/shows']
+  series: ['/mnt/ADATA/Shows', '/mnt/ADATA/TV Shows', '/mnt/WD1TBLU/shows'],
+  book: [], comic: [], manga: []
 };
 const invalid = (message, status = 400) => Object.assign(new Error(message), { status });
 const num = x => Number.isFinite(Number(x)) ? Math.max(0, Number(x)) : 0;
@@ -60,7 +61,7 @@ function validateFolder(folder) {
 
 export function getStorageReport(env) {
   const byMount = new Map();
-  for (const [kind, key] of [['movie', 'MEDIA_MOVIE_DIRS'], ['series', 'MEDIA_SERIES_DIRS']]) {
+  for (const [kind, key] of [['movie', 'MEDIA_MOVIE_DIRS'], ['series', 'MEDIA_SERIES_DIRS'], ['book', 'MEDIA_BOOK_DIRS'], ['comic', 'MEDIA_COMIC_DIRS'], ['manga', 'MEDIA_MANGA_DIRS']]) {
     for (const folder of configuredDirs(env[key], kind)) {
       const stats = validateFolder(folder);
       if (!stats) continue;
@@ -88,7 +89,7 @@ export function getStorageReport(env) {
 }
 
 export function chooseStorage(drives, kind, requiredBytes = 0, reserved = {}) {
-  if (!['movie', 'series'].includes(kind)) throw invalid('Choose Movie or TV Show for this download');
+  if (!['movie', 'series', 'book', 'comic', 'manga'].includes(kind)) throw invalid('Choose Movie or TV Show for this download');
   const size = clamp(requiredBytes, 10 ** 15);
   const candidates = drives.filter(d => !!d[kind + 'Folder'])
     .map(d => ({ ...d, usableBytes: d.freeBytes - num(reserved[d.id]) - SAFE_MARGIN }))
@@ -156,7 +157,7 @@ export function createDownloadManager({
     if (typeof p !== 'string') return null;
     const resolved = path.resolve(p);
     return drives.find(d =>
-      [d.movieFolder, d.seriesFolder].filter(Boolean).some(folder => allowedChild(folder, resolved))) || null;
+      [d.movieFolder, d.seriesFolder, d.bookFolder, d.comicFolder, d.mangaFolder].filter(Boolean).some(folder => allowedChild(folder, resolved))) || null;
   }
   async function downloads() {
     const drives = storageProvider(env);
@@ -212,7 +213,7 @@ export function createDownloadManager({
     }
   }
   async function isInLibrary(torrent, kind) {
-    const field = kind === 'movie' ? 'movieFolder' : kind === 'series' ? 'seriesFolder' : null;
+    const field = ['movie','series','book','comic','manga'].includes(kind) ? kind + 'Folder' : null;
     if (!field || Number(torrent.progress) !== 1 || !torrentHash.test(String(torrent.hash)) ||
         typeof torrent.save_path !== 'string' || !path.isAbsolute(torrent.save_path) ||
         /moving|checking|missingFiles|error/i.test(torrent.state || '')) return false;
@@ -222,7 +223,8 @@ export function createDownloadManager({
     const res = await api('/api/v2/torrents/files?' + new URLSearchParams({ hash: torrent.hash }));
     const files = await res.json();
     if (!Array.isArray(files)) return false;
-    const videoFiles = files.filter(file => file?.priority !== 0 && /\.(?:mkv|mp4|m4v|avi|webm|ts)$/i.test(file?.name || ''));
+    const extension = ['book','comic','manga'].includes(kind) ? /\.(?:pdf|epub|cbz|cbr|mobi|azw3)$/i : /\.(?:mkv|mp4|m4v|avi|webm|ts)$/i;
+    const videoFiles = files.filter(file => file?.priority !== 0 && extension.test(file?.name || ''));
     if (!videoFiles.length) return false;
     for (const file of videoFiles) {
       if (path.isAbsolute(file.name) || file.progress !== 1 || !Number.isSafeInteger(file.size) || file.size <= 0) return false;
@@ -267,7 +269,7 @@ export function createDownloadManager({
       throw invalid('Invalid torrent metadata', 400);
     }
     const classification = classifyTorrent(torrent, releaseName, kind);
-    if (!classification.videoFiles) throw invalid('This release does not contain playable video files', 422);
+    if (!classification.videoFiles && !classification.readingFiles) throw invalid('This release does not contain playable video files', 422);
     const listed=String(releaseName).match(/(?:^|[._\s-])S(\d{1,2})(?=[._\s-]|$)/i);
     if (listed && classification.seasonNumber != null && Number(listed[1]) !== classification.seasonNumber) {
       throw invalid('Tracker advertises Season '+Number(listed[1])+' but the torrent files contain Season '+classification.seasonNumber,409);

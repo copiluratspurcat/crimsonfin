@@ -4,16 +4,19 @@ const media = new Map([
   ['4', 'Filme HD'], ['6', 'Filme 4K'], ['19', 'Filme HD-RO'],
   ['20', 'Filme Blu-Ray'], ['25', 'Filme 3D'], ['26', 'Filme 4K Blu-Ray'],
   ['21', 'Seriale HD'], ['23', 'Seriale SD'], ['27', 'Seriale 4K'],
-  ['24', 'Anime']
+  ['15', 'Desene'], ['24', 'Anime']
 ]);
+const reading = new Map([['29', 'Books'], ['16', 'Docs']]);
 const normalize = value => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 const categoryIds = new Map();
-for (const [id, label] of media) {
+for (const [id, label] of [...media, ...reading]) {
   categoryIds.set(id, id);
   categoryIds.set(normalize(label), id);
   const english = label.replace(/^Filme /, 'Movies ').replace(/^Seriale /, 'TV-Series ');
   categoryIds.set(normalize(english), id);
 }
+categoryIds.set('animation', '15');
+categoryIds.set('cartoons', '15');
 
 /** True when a category value is absent or blank (treated as "not declared"). */
 export function isBlankCategory(value) {
@@ -25,13 +28,16 @@ export function isBlankCategory(value) {
  * Requested ids are trimmed; malformed ids are rejected with a 400, while
  * well-formed ids outside the media list are dropped (possibly leaving none).
  */
-export function allowedFilelistCategories(requested) {
-  if (!requested || !String(requested).trim()) return [...media.keys()].join(',');
+export function allowedFilelistCategories(requested, scope = 'video') {
+  const allowed = ['reading', 'book', 'comic', 'manga'].includes(scope) ? reading
+    : scope === 'movie' ? new Map([...media].filter(([id]) => !['21','23','27'].includes(id)))
+    : scope === 'series' ? new Map([...media].filter(([id]) => ['21','23','27','15','24'].includes(id))) : media;
+  if (!requested || !String(requested).trim()) return [...allowed.keys()].join(',');
   const ids = String(requested).split(',').map(id => id.trim()).filter(Boolean);
   if (ids.some(id => !/^\d{1,3}$/.test(id))) {
     throw Object.assign(new Error('Invalid categories'), { status: 400 });
   }
-  return [...new Set(ids)].filter(id => media.has(id)).join(',');
+  return [...new Set(ids)].filter(id => allowed.has(id)).join(',');
 }
 
 export function isFilelistMediaCategory(value, categories = allowedFilelistCategories('')) {

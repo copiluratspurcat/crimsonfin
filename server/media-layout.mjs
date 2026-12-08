@@ -93,8 +93,16 @@ function safeTitle(raw) {
   return clean;
 }
 export function classifyTorrent(torrent, releaseName = '', requestedKind = 'movie') {
-  if (!['movie', 'series'].includes(requestedKind)) throw new Error('Invalid media type');
+  if (!['movie', 'series', 'book', 'comic', 'manga'].includes(requestedKind)) throw new Error('Invalid media type');
   const info = parseTorrentInfo(torrent);
+  if (['book', 'comic', 'manga'].includes(requestedKind)) {
+    const readable = info.files.filter(f => /\.(?:pdf|epub|cbz|cbr|mobi|azw3)$/i.test(f));
+    const invalidRoot = info.rootName.startsWith('/') || info.rootName.includes('\\') || info.rootName.split('/').includes('..');
+    const unsafe = invalidRoot || info.files.some(f => /(?:^|\/)\.\.(?:\/|$)/.test(f) || f.startsWith('/') || f.includes('\\') ||
+      !/\.(?:pdf|epub|cbz|cbr|mobi|azw3|txt|nfo|diz|sfv|jpg|jpeg|png|webp)$/i.test(f));
+    if (!readable.length || unsafe) throw Object.assign(new Error('Choose a release containing PDF, EPUB, CBZ, CBR, MOBI or AZW3 files without executables or generic archives'), { status: 422 });
+    return { kind: requestedKind, title: null, readingFiles: readable.length, videoFiles: 0, detectedSeries: false };
+  }
   const videos = info.files.filter(f => EXT.test(f));
   const episodic = videos.filter(f => EPISODE.test(path.basename(f))).length;
   const numbered = videos.filter(f => /(?:^|[\s._-])(?:ep(?:isode)?[\s._-]?)?0?[1-9]\d?(?:[\s._-]|\[|\.)/i.test(path.basename(f))).length;

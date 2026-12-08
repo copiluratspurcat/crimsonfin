@@ -85,9 +85,10 @@ export function createMockServer({ dist = path.join(ROOT, 'dist'), art = path.jo
   ] }] });
 
   const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
-  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+  const types = { '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
   if (!existsSync(path.join(DIST, 'index.html'))) throw new Error('No built app in ' + DIST + ': run npm run build first');
   return http.createServer((req, res) => {
+    res.setHeader('content-security-policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; frame-src 'self' blob:; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'");
     const url = new URL(req.url, 'http://x'); const p = url.pathname;
     const subtitle = p.match(/^\/jellyfin\/Videos\/\w+\/\w+\/Subtitles\/(\d+)\/Stream\.vtt$/);
     if (subtitle) {
@@ -117,6 +118,7 @@ export function createMockServer({ dist = path.join(ROOT, 'dist'), art = path.jo
       res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'max-age=3600' }); return res.end(readFileSync(file));
     }
     if (p === '/api/health') return json(res, 200, { ok: true });
+    if (p === '/api/reading') return json(res, 200, { configured: true, items: [], truncated: false });
     if (p === '/api/auth/me') return json(res, 200, { user: { id: 'u', name: 'guest', isAdmin: true }, titleTranslations: true });
     if (p === '/api/library') {
       const q = url.searchParams, t = q.get('type');

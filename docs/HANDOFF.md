@@ -12,6 +12,13 @@ the server updater tracks the latest stable GitHub Release. Verify the published
 tag and update assets, the deployed gateway version, and the public health
 endpoint before reporting success.
 
+## Unreleased (fix/filelist-cartoon-category)
+
+- Include FileList category `15` (`Desene` / `Cartoons` / `Animation`) in default
+  FileList search (`server/filelist-categories.mjs`) and update the FileList search
+  UI copy in `web/src/requests.tsx` to mention cartoons. Deployed directly to
+  `~/CrimsonFin-Client` and restarted `crimsonfin.service` on `hoesmad`.
+
 ## Release 2.5.27
 
 CrimsonFin shows only English and Romanian subtitles in playback, settings,
@@ -260,3 +267,9 @@ published compressed metadata export.
   then sign in with your own Jellyfin account.
 - Desktop app against the dev server: `CRIMSONFIN_DEV_URL=http://127.0.0.1:5173 npm run desktop:dev`
   (only works when unpackaged).
+
+## Reading library (2.5.30)
+- Added Books, Comics and Manga shelves, in-app Foliate/PDF.js reader and five-type FileList search/request routing. See docs/READING.md for formats and limits.
+- Reader progress is browser-local. FileList groups reading releases in Books/Docs; chosen type sets the destination. Live API credentials verified; no real book download was queued for testing.
+- Vite replaces Emscripten dynamic function wrappers with closures so CBR works under the existing strict CSP. Reader frames cannot run scripts.
+- Live reading roots configured on ADATA and WD1TBLU. Release 2.5.30 deployment requested by owner.
