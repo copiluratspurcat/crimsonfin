@@ -7,6 +7,7 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
   const host = useRef<HTMLDivElement>(null), viewRef = useRef<View | null>(null);
   const closeRef = useRef(onClose); closeRef.current = onClose;
   const [loading, setLoading] = useState(true), [error, setError] = useState('');
+  const [openingStatus, setOpeningStatus] = useState('Opening book…');
   const [toc, setToc] = useState<TOC[]>([]), [fraction, setFraction] = useState(0);
   const [fixed, setFixed] = useState(false), [zoom, setZoom] = useState(1);
   const [font, setFont] = useState(20), [dark, setDark] = useState(false), [rtl, setRtl] = useState(false);
@@ -14,6 +15,11 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
   const action = (fn: (v: View) => Promise<void>) => { const v = viewRef.current; if (v) void fn(v).catch(() => setError('Could not open this page. Try another chapter.')); };
   useEffect(() => {
     const abort = new AbortController(); let disposed = false;
+    let deadline: ReturnType<typeof setTimeout>;
+    const timed = <T,>(work: Promise<T>, ms: number, message: string): Promise<T> => new Promise((resolve, reject) => {
+      deadline = setTimeout(() => { reject(new Error(message)); abort.abort(); }, ms);
+      work.then(resolve, reject).finally(() => clearTimeout(deadline));
+    });
     const previousFocus = document.activeElement as HTMLElement | null;
     const oldOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
     const view = document.createElement('foliate-view') as View; viewRef.current = view; host.current!.append(view);
@@ -29,22 +35,33 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
     void (async () => {
       try {
         if (item.sizeBytes > 512 * 1024 ** 2) throw new Error('This file is larger than the reader’s 512 MB limit. Choose a smaller volume.');
-        const res = await fetch('/api/reading/' + item.id + '/file', { signal: abort.signal });
+        setOpeningStatus('Downloading book…');
+        const res = await timed(fetch('/api/reading/' + item.id + '/file', { signal: abort.signal }), 60000, 'The server did not respond. Please retry.');
         if (!res.ok) throw new Error('Unable to load this book. Refresh the library or sign in again.');
-        const file = new File([await res.blob()], `${item.id}.${item.format}`);
+        const download = async () => {
+          if (!res.body) return res.blob();
+          const reader = res.body.getReader(); const chunks: BlobPart[] = []; let received = 0;
+          while (true) { const { done, value } = await reader.read(); if (done) break;
+            received += value.byteLength; chunks.push(new Uint8Array(value));
+            setOpeningStatus(`Downloading book… ${Math.min(100, Math.round(received / item.sizeBytes * 100))}%`);
+          }
+          return new Blob(chunks);
+        };
+        const file = new File([await timed(download(), 300000, 'Book download timed out. Please retry on a faster connection.')], `${item.id}.${item.format}`);
+        setOpeningStatus('Preparing pages…');
         if (disposed) return;
-        await openReadingFile(view, file);
+        await timed(openReadingFile(view, file), 60000, 'The reader could not prepare the pages in time.');
         if (disposed) { view.close(); view.book?.destroy?.(); return; }
         const flatten = (entries: TOC[], depth = 0): TOC[] => entries.flatMap(t => [{ label: '— '.repeat(depth) + t.label, href: t.href }, ...flatten(t.subitems || [], depth + 1)]);
         setToc(flatten(view.book?.toc || []));
         setFixed(!!view.isFixedLayout);
         view.renderer?.setStyles?.('html { font-size: 20px !important; color: #24211e; background: #f5f0e5; } body { line-height: 1.65; }');
         let lastLocation; try { lastLocation = localStorage.getItem(key) || undefined; } catch { /* optional */ }
-        await view.init({ lastLocation, showTextStart: !lastLocation });
+        await timed(view.init({ lastLocation, showTextStart: !lastLocation }), 30000, 'The first page did not render. Please reopen the book.');
         setLoading(false);
       } catch (e) { if (!disposed) { setError(e instanceof Error ? e.message : 'This book could not be opened. It may be encrypted or damaged.'); setLoading(false); } }
     })();
-    return () => { disposed = true; abort.abort(); document.removeEventListener('keydown', keyboard); view.close(); view.book?.destroy?.(); view.remove(); viewRef.current = null; document.body.style.overflow = oldOverflow; previousFocus?.focus(); };
+    return () => { disposed = true; clearTimeout(deadline); abort.abort(); document.removeEventListener('keydown', keyboard); view.close(); view.book?.destroy?.(); view.remove(); viewRef.current = null; document.body.style.overflow = oldOverflow; previousFocus?.focus(); };
   }, [item.id, userId]);
   useEffect(() => { viewRef.current?.renderer?.setStyles?.(`html { font-size: ${font}px !important; color: ${dark ? '#eee5d6' : '#24211e'} !important; background: ${dark ? '#201d22' : '#f5f0e5'} !important; } body { line-height: 1.65; color: inherit !important; background: transparent !important; }`); }, [font, dark, loading]);
   useEffect(() => { if (fixed) viewRef.current?.renderer?.setAttribute("zoom", `fit-page:${zoom}`); }, [fixed, zoom, loading]);
@@ -63,7 +80,7 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
       {(item.kind === 'manga' || item.kind === 'comic') && <button aria-pressed={rtl} onClick={() => setRtl(r => !r)}>Right to left</button>}
     </header>
     {error && <p className="reader-error" role="alert">{error}</p>}
-    <div className={`reader-body${dark ? fixed ? " reader-night-pages" : " reader-night-text" : ""}`} ref={host}>{loading && <p className="reader-loading" role="status">Opening book…</p>}</div>
+    <div className={`reader-body${dark ? fixed ? " reader-night-pages" : " reader-night-text" : ""}`} ref={host}>{loading && <p className="reader-loading" role="status">{openingStatus}</p>}</div>
     <footer className="reader-footer"><button disabled={loading} onClick={() => action(v => rtl ? v.goRight() : v.goLeft())}>Previous</button><input type="range" min={0} max={1000} value={Math.round(fraction * 1000)} disabled={loading} aria-label="Reading progress" onChange={e => action(v => v.goToFraction(Number(e.target.value) / 1000))} /><span>{Math.round(fraction * 100)}%</span><button disabled={loading} onClick={() => action(v => rtl ? v.goLeft() : v.goRight())}>Next</button></footer>
   </section>;
 }

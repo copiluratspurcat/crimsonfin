@@ -23,7 +23,7 @@ function makeCBR(){
  const pixels=Buffer.alloc(900*(600*3+1));for(let y=0;y<900;y++)for(let x=0;x<600;x++){const i=y*1801+1+x*3;pixels[i]=60;pixels[i+1]=90+Math.floor(y/10);pixels[i+2]=120;}
  const png=Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',ihdr),chunk('IDAT',deflateSync(pixels)),chunk('IEND',Buffer.alloc(0))]);
  const header=(type,flags,body)=>{const b=Buffer.alloc(5);b[0]=type;b.writeUInt16LE(flags,1);b.writeUInt16LE(body.length+7,3);const raw=Buffer.concat([b,body]),crc=Buffer.alloc(2);crc.writeUInt16LE(crc32(raw)&65535);return Buffer.concat([crc,raw]);};
- const name=Buffer.from('page1.png'),f=Buffer.alloc(25);f.writeUInt32LE(png.length,0);f.writeUInt32LE(png.length,4);f[8]=2;f.writeUInt32LE(crc32(png),9);f[17]=20;f[18]=0x30;f.writeUInt16LE(name.length,19);f.writeUInt32LE(32,21);
+ const name=Buffer.from('page1.PNG'),f=Buffer.alloc(25);f.writeUInt32LE(png.length,0);f.writeUInt32LE(png.length,4);f[8]=2;f.writeUInt32LE(crc32(png),9);f[17]=20;f[18]=0x30;f.writeUInt16LE(name.length,19);f.writeUInt32LE(32,21);
  return Buffer.concat([Buffer.from('526172211a0700','hex'),header(0x73,0,Buffer.alloc(6)),header(0x74,0x8000,Buffer.concat([f,name])),png,header(0x7b,0,Buffer.alloc(0))]);
 }
 const fixtures={epub,cbz,cbr:makeCBR(),pdf:makePDF()};
