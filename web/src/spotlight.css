@@ -656,3 +656,6 @@ html:has(.player) { overflow: hidden; }
 .reader-focus .reader-toolbar, .reader-focus .reader-footer { background: #080808; }
 .reader-focus .reader-toolbar > :not(.reader-focus-toggle), .reader-focus .reader-footer > * { opacity: .3; filter: blur(1.5px); transition: opacity .2s, filter .2s; }
 .reader-focus .reader-toolbar:hover > *, .reader-focus .reader-toolbar:focus-within > *, .reader-focus .reader-footer:hover > *, .reader-focus .reader-footer:focus-within > * { opacity: 1; filter: none; }
+
+.reading-resume { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(140px, 175px); gap: 20px; overflow-x: auto; padding: 4px 4px 14px; }
+.reading-resume progress { width: 100%; height: 5px; accent-color: var(--accent, #dc3545); }

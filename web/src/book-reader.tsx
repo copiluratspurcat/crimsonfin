@@ -24,7 +24,7 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
     const previousFocus = document.activeElement as HTMLElement | null;
     const oldOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
     const view = document.createElement('foliate-view') as View; viewRef.current = view; host.current!.append(view);
-    view.addEventListener('relocate', event => { const detail = (event as CustomEvent).detail; setFraction(Number(detail.fraction) || 0); if (detail.cfi) { try { localStorage.setItem(key, detail.cfi); } catch { /* private browsing */ } } });
+    view.addEventListener('relocate', event => { const detail = (event as CustomEvent).detail; setFraction(Number(detail.fraction) || 0); if (detail.cfi) { try { localStorage.setItem(key, detail.cfi); localStorage.setItem(key + ".progress", JSON.stringify({ fraction: Number(detail.fraction) || 0, label: detail.pageItem?.label || detail.tocItem?.label || "", updatedAt: Date.now() })); } catch { /* private browsing */ } } });
     const keyboard = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); closeRef.current(); return; }
       if ((e.target as HTMLElement)?.closest?.('input,select,textarea,[contenteditable=true]')) return;

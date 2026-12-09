@@ -28,8 +28,17 @@ export function BooksPage({ user }: { user: Account }) {
   const progress = useQuery({ queryKey: ['downloadManager'], enabled: user.isAdmin, refetchInterval: 15000,
     queryFn: () => api<{ downloads: { hash: string; name: string; progress: number; folder: string }[] }>('/api/admin/downloads') });
   const visible = library.data?.items.filter(i => i.kind === kind && i.title.toLowerCase().includes(filter.toLowerCase())) || [];
+  const resume = (library.data?.items || []).flatMap(item => {
+    try {
+      const key = `crimsonfin.reading.${user.id}.${item.id}`;
+      if (!localStorage.getItem(key)) return [];
+      const saved = JSON.parse(localStorage.getItem(key + '.progress') || '{}');
+      return [{ item, fraction: typeof saved.fraction === 'number' ? Math.max(0, Math.min(1, saved.fraction)) : null, label: typeof saved.label === 'string' ? saved.label : '', updatedAt: Number(saved.updatedAt) || 0 }];
+    } catch { return []; }
+  }).sort((a,b) => b.updatedAt - a.updatedAt);
   return <div className="page books-page">
     <PageHead title="Books, comics & manga" meta="Your reading library. Open a title and pick up where you left off." />
+    {resume.length > 0 && <section className="stack" aria-label="Continue reading"><h2>Continue reading</h2><div className="reading-resume">{resume.map(({item, fraction, label}) => <button className="reading-card" key={item.id} onClick={() => setReading(item)}><BookCover item={item}/><strong>{item.title}</strong><small>{label ? `${label} · ` : ''}{fraction === null ? 'Resume reading' : `${Math.round(fraction * 100)}% read`}</small>{fraction !== null && <progress max={1} value={fraction} aria-label="Reading progress"/>}</button>)}</div></section>}
     <div className="segmented" role="tablist" aria-label="Reading library">
       {Object.entries(labels).map(([k, label]) => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? 'active' : ''} onClick={() => { setKind(k as ReadingItem['kind']); queue.reset(); }}>{label}</button>)}
     </div>
