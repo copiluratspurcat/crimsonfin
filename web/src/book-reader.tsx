@@ -41,8 +41,8 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
         if (item.format === 'pdf') {
           setOpeningStatus('Loading PDF pages…');
           await import('./book-engine.js');
-          const { makePDF } = await import('./vendor/foliate/pdf.js');
-          await timed((async () => { const book = await makePDF({name:item.title,url:'/api/reading/'+item.id+'/file'}, abort.signal); if (!disposed) await view.open(book); })(), 60000, 'PDF opening timed out');
+          const { makeCachedPDF } = await import('./vendor/foliate/pdf.js');
+          await timed((async () => { const book = await makeCachedPDF({name:item.title,url:'/api/reading/'+item.id+'/pages'}, abort.signal); if (!disposed) await view.open(book); })(), 60000, 'PDF opening timed out');
         } else if (item.format === 'cbr') {
           setOpeningStatus('Preparing comic on server…');
           const base = '/api/reading/' + item.id + '/comic';

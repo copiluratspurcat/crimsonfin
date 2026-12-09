@@ -36,3 +36,12 @@ export async function makePDF(file, signal) {
         destroy() { signal?.removeEventListener("abort", cancel); for (const s of sections) s.unload(); void task.destroy(); }
     };
 }
+
+export async function makeCachedPDF(file, signal) {
+ const r=await fetch(file.url,{signal}); if(!r.ok) throw new Error('PDF preparation failed');
+ const {count}=await r.json(); if(!Number.isInteger(count)||count<1||count>10000) throw new Error('Invalid PDF page count');
+ const blobs=new Map(), urls=new Map();
+ const get=i=>{if(!blobs.has(i)){const p=fetch(file.url+'/'+i,{signal}).then(r=>{if(!r.ok)throw new Error('Page unavailable');return r.blob()});blobs.set(i,p);p.catch(()=>blobs.delete(i));}return blobs.get(i);};
+ const sections=Array.from({length:count},(_,i)=>({id:String(i),size:1,async load(){if(urls.has(i))return urls.get(i)[1];const b=await get(i);const img=URL.createObjectURL(b);const page=URL.createObjectURL(new Blob([`<!doctype html><html><body style="margin:0"><img src="${img}"></body></html>`],{type:'text/html'}));urls.set(i,[img,page]);for(const k of blobs.keys())if(Math.abs(k-i)>4)blobs.delete(k);for(const n of [i+1,i+2])if(n<count)void get(n).catch(()=>{});return page;},unload(){urls.get(i)?.forEach(u=>URL.revokeObjectURL(u));urls.delete(i);}}));
+ return {sections,metadata:{title:file.name},rendition:{layout:'pre-paginated',spread:'none'},toc:sections.map((s,i)=>({label:`Page ${i+1}`,href:s.id})),resolveHref:href=>({index:Number(href)}),splitTOCHref:href=>[href,null],getTOCFragment:doc=>doc.documentElement,destroy(){sections.forEach(s=>s.unload());blobs.clear();}};
+}

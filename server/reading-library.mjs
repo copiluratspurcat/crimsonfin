@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdir, rename, mkdtemp, rm } from 'node:fs/promises';
 import { createExtractorFromData } from 'node-unrar-js';
 import { readFile } from 'node:fs/promises';
 import { createCoverCache } from './reading-covers.mjs';
@@ -78,6 +81,28 @@ export function createReadingLibrary({ env, downloadManager, storageProvider = g
       await pipeline(handle.createReadStream({ start, end, autoClose: false }), res);
     } finally { await handle.close(); }
   }
+  const run = promisify(execFile);
+  const pdfRoot = path.resolve(env.READING_PAGE_CACHE || 'data/reading-pages');
+  const pending = new Map();
+  async function pdfPages(req,res,id,page) {
+    const found = (await current()).files.get(id);
+    if (!found || !child(found.root,found.filename) || !found.filename.toLowerCase().endsWith('.pdf') || await realpath(found.filename).catch(()=> '') !== found.filename) throw fail('PDF not found');
+    const info = await stat(found.filename);
+    const key = createHash('sha256').update(found.filename+':'+info.size+':'+info.mtimeMs).digest('hex');
+    const dir = path.join(pdfRoot,key);
+    await mkdir(dir,{recursive:true,mode:0o700});
+    const meta = await run('pdfinfo',[found.filename],{timeout:15000});
+    const count = Number(meta.stdout.match(/^Pages:\s+(\d+)/m)?.[1]);
+    if (!count || count > 10000) throw fail('Invalid PDF',422);
+    if (page === undefined) { res.writeHead(200,{'content-type':'application/json','cache-control':'private, no-store'}); return res.end(JSON.stringify({count})); }
+    if (!Number.isInteger(page)||page<0||page>=count) throw fail('Page not found');
+    const dest = path.join(dir,String(page)+'.jpg');
+    if (!await stat(dest).catch(()=>null)) {
+      if (!pending.has(dest)) { const job=(async()=>{const tmp=await mkdtemp(path.join(dir,'tmp-'));try {await run('pdftoppm',['-f',String(page+1),'-l',String(page+1),'-scale-to','1600','-jpeg','-jpegopt','quality=82','-singlefile',found.filename,path.join(tmp,'page')],{timeout:45000});await rename(path.join(tmp,'page.jpg'),dest);}finally{await rm(tmp,{recursive:true,force:true});}})();pending.set(dest,job);job.finally(()=>pending.delete(dest)).catch(()=>{}); }
+      await pending.get(dest);
+    }
+    const bytes=await readFile(dest);res.writeHead(200,{'content-type':'image/jpeg','content-length':bytes.length,'cache-control':'private, no-store','x-content-type-options':'nosniff'});res.end(bytes);
+  }
   let comicCache;
   async function comic(req, res, id, page) {
     const found = (await current()).files.get(id);
@@ -110,5 +135,5 @@ export function createReadingLibrary({ env, downloadManager, storageProvider = g
     try { bytes = await coverCache(key, found.filename); } catch { throw fail('No cover available'); }
     res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' }); res.end(bytes);
   }
-  return { list, serve, cover, comic };
+  return { list, serve, cover, comic, pdfPages };
 }

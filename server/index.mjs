@@ -432,6 +432,8 @@ export function createAppServer(options = {}) {
         if (pathname === '/api/reading' && req.method === 'GET') {
           return json(res, 200, await readingLibrary.list());
         }
+        const pdfPage = pathname.match(/^\/api\/reading\/([a-f0-9]{64})\/pages(?:\/(\d+))?$/);
+        if (pdfPage && req.method === 'GET') return await readingLibrary.pdfPages(req,res,pdfPage[1],pdfPage[2] === undefined ? undefined : Number(pdfPage[2]));
         const comicPage = pathname.match(/^\/api\/reading\/([a-f0-9]{64})\/comic(?:\/(\d+))?$/);
         if (comicPage && req.method === 'GET') return await readingLibrary.comic(req, res, comicPage[1], comicPage[2] === undefined ? undefined : Number(comicPage[2]));
         const readingCover = pathname.match(/^\/api\/reading\/([a-f0-9]{64})\/cover$/);
