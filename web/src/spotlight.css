@@ -646,8 +646,13 @@ html:has(.player) { overflow: hidden; }
 .books-page progress { display: block; width: 100%; margin-top: 8px; }
 @media (max-width: 950px) { .reading-layout { grid-template-columns: 1fr; } .reader-toolbar { padding: 10px; gap: 8px; } .reader-toolbar strong { max-width: 65vw; } }
 
-.reader-night-pages { background: #17171b; }
-.reader-night-pages foliate-view { filter: invert(1) hue-rotate(180deg); }
+.reader-night-pages { background: #000; }
+.reader-night-pages foliate-view { filter: none; background: #000; }
 .reader-night-text { background: #201d22; }
 .reading-cover { overflow: hidden; }
 .reading-cover img { width: 100%; height: 100%; object-fit: cover; }
+
+.reader-focus { background: #000; }
+.reader-focus .reader-toolbar, .reader-focus .reader-footer { background: #080808; }
+.reader-focus .reader-toolbar > :not(.reader-focus-toggle), .reader-focus .reader-footer > * { opacity: .3; filter: blur(1.5px); transition: opacity .2s, filter .2s; }
+.reader-focus .reader-toolbar:hover > *, .reader-focus .reader-toolbar:focus-within > *, .reader-focus .reader-footer:hover > *, .reader-focus .reader-footer:focus-within > * { opacity: 1; filter: none; }
