@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { openReadingFile } from './book-engine.js';
 import type { ReadingItem } from './books';
 type TOC = { label: string; href: string; subitems?: TOC[] };
-type View = HTMLElement & { isFixedLayout?: boolean; book?: { toc?: TOC[]; destroy?: () => void }; renderer?: HTMLElement & { setStyles?: (css: string) => void }; init: (options: { lastLocation?: string; showTextStart?: boolean }) => Promise<void>; close: () => void; goLeft: () => Promise<void>; goRight: () => Promise<void>; goTo: (href: string) => Promise<void>; goToFraction: (n: number) => Promise<void> };
+type View = HTMLElement & { isFixedLayout?: boolean; book?: { toc?: TOC[]; destroy?: () => void }; renderer?: HTMLElement & { setStyles?: (css: string) => void }; open: (book: unknown) => Promise<void>; init: (options: { lastLocation?: string; showTextStart?: boolean }) => Promise<void>; close: () => void; goLeft: () => Promise<void>; goRight: () => Promise<void>; goTo: (href: string) => Promise<void>; goToFraction: (n: number) => Promise<void> };
 export function BookReader({ item, userId, onClose }: { item: ReadingItem; userId: string; onClose: () => void }) {
   const host = useRef<HTMLDivElement>(null), viewRef = useRef<View | null>(null);
   const closeRef = useRef(onClose); closeRef.current = onClose;
@@ -35,6 +35,16 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
     void (async () => {
       try {
         if (item.sizeBytes > 512 * 1024 ** 2) throw new Error('This file is larger than the reader’s 512 MB limit. Choose a smaller volume.');
+        if (item.format === 'cbr') {
+          setOpeningStatus('Preparing comic on server…');
+          const base = '/api/reading/' + item.id + '/comic';
+          const response = await timed(fetch(base, { signal: abort.signal }), 60000, 'Comic preparation timed out');
+          if (!response.ok) throw new Error(`Comic preparation failed (HTTP ${response.status})`);
+          const pages: {name:string; size:number; index:number}[] = await response.json();
+          const map = new Map(pages.map(p => [p.name,p]));
+          const { makeComicBook } = await import('./vendor/foliate/comic-book.js');
+          await timed(view.open(makeComicBook({ entries: pages.map(p => ({filename:p.name})), loadBlob: async (name:string) => { const r = await fetch(base + '/' + map.get(name)!.index, {signal:abort.signal}); if (!r.ok) throw new Error('Page download failed'); return r.blob(); }, getSize: (name:string) => map.get(name)?.size || 0 }, {name:item.title})), 60000, 'Comic opening timed out');
+        } else {
         setOpeningStatus('Downloading book…');
         const chunks: BlobPart[] = [];
         const chunkSize = 1024 * 1024;
@@ -62,6 +72,7 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
         setOpeningStatus('Preparing pages…');
         if (disposed) return;
         await timed(openReadingFile(view, file), 60000, 'The reader could not prepare the pages in time.');
+        }
         if (disposed) { view.close(); view.book?.destroy?.(); return; }
         const flatten = (entries: TOC[], depth = 0): TOC[] => entries.flatMap(t => [{ label: '— '.repeat(depth) + t.label, href: t.href }, ...flatten(t.subitems || [], depth + 1)]);
         setToc(flatten(view.book?.toc || []));

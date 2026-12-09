@@ -1,3 +1,5 @@
+import { createExtractorFromData } from 'node-unrar-js';
+import { readFile } from 'node:fs/promises';
 import { createCoverCache } from './reading-covers.mjs';
 import { readdir, realpath, stat, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
@@ -76,6 +78,29 @@ export function createReadingLibrary({ env, downloadManager, storageProvider = g
       await pipeline(handle.createReadStream({ start, end, autoClose: false }), res);
     } finally { await handle.close(); }
   }
+  let comicCache;
+  async function comic(req, res, id, page) {
+    const found = (await current()).files.get(id);
+    if (!found || !found.filename.toLowerCase().endsWith('.cbr') || await realpath(found.filename).catch(() => '') !== found.filename) throw fail('Comic not found');
+    const info = await stat(found.filename);
+    if (info.size > 512 * 1024 ** 2) throw fail('Comic too large', 413);
+    const key = id + ':' + info.mtimeMs + ':' + info.size;
+    if (comicCache?.key !== key) {
+      const promise = (async () => {
+        const b = await readFile(found.filename);
+        const extractor = await createExtractorFromData({ data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) });
+        const headers = [...extractor.getFileList().fileHeaders];
+        if (headers.length > 10000 || headers.some(h => h.unpSize > 128 * 1024 ** 2) || headers.reduce((n,h) => n + h.unpSize, 0) > 512 * 1024 ** 2) throw fail('Comic too large', 413);
+        return [...extractor.extract({ files: h => /\.(png|jpe?g|gif|webp|avif)$/i.test(h.name) }).files].filter(f => f.extraction).map(f => ({ name: f.fileHeader.name, data: f.extraction }));
+      })();
+      comicCache = { key, promise }; promise.catch(() => { if (comicCache?.key === key) comicCache = undefined; });
+    }
+    const pages = await comicCache.promise;
+    if (page === undefined) { const body = JSON.stringify(pages.map((p,i) => ({ name:p.name, size:p.data.byteLength, index:i }))); res.writeHead(200, {'content-type':'application/json','cache-control':'private, no-store'}); res.end(body); return; }
+    const p = pages[page]; if (!p) throw fail('Page not found');
+    const ext = p.name.split('.').pop().toLowerCase();
+    res.writeHead(200, {'content-type': 'image/' + (ext === 'jpg' ? 'jpeg' : ext), 'content-length':p.data.byteLength,'cache-control':'private, no-store','x-content-type-options':'nosniff'}); res.end(p.data);
+  }
   async function cover(req, res, id) {
     const found = (await current()).files.get(id);
     if (!found || await realpath(found.filename).catch(() => '') !== found.filename) throw fail('Cover not found');
@@ -85,5 +110,5 @@ export function createReadingLibrary({ env, downloadManager, storageProvider = g
     try { bytes = await coverCache(key, found.filename); } catch { throw fail('No cover available'); }
     res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' }); res.end(bytes);
   }
-  return { list, serve, cover };
+  return { list, serve, cover, comic };
 }
