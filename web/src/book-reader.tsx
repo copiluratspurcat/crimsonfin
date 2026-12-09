@@ -36,18 +36,29 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
       try {
         if (item.sizeBytes > 512 * 1024 ** 2) throw new Error('This file is larger than the reader’s 512 MB limit. Choose a smaller volume.');
         setOpeningStatus('Downloading book…');
-        const res = await timed(fetch('/api/reading/' + item.id + '/file', { signal: abort.signal }), 60000, 'The server did not respond. Please retry.');
-        if (!res.ok) throw new Error('Unable to load this book. Refresh the library or sign in again.');
-        const download = async () => {
-          if (!res.body) return res.blob();
-          const reader = res.body.getReader(); const chunks: BlobPart[] = []; let received = 0;
-          while (true) { const { done, value } = await reader.read(); if (done) break;
-            received += value.byteLength; chunks.push(new Uint8Array(value));
-            setOpeningStatus(`Downloading book… ${Math.min(100, Math.round(received / item.sizeBytes * 100))}%`);
+        const chunks: BlobPart[] = [];
+        const chunkSize = 1024 * 1024;
+        for (let start = 0; start < item.sizeBytes; start += chunkSize) {
+          const end = Math.min(item.sizeBytes - 1, start + chunkSize - 1);
+          let bytes: ArrayBuffer | undefined;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            if (disposed || abort.signal.aborted) return;
+            const part = new AbortController();
+            const timer = setTimeout(() => part.abort(), 45000);
+            const cancel = () => part.abort(); abort.signal.addEventListener('abort', cancel, { once: true });
+            try {
+              const res = await fetch('/api/reading/' + item.id + '/file', { signal: part.signal, headers: { Range: `bytes=${start}-${end}` } });
+              if (res.status === 200 && start === 0) { bytes = await res.arrayBuffer(); if (bytes.byteLength !== item.sizeBytes) throw new Error('Incomplete book download'); break; }
+              if (res.status !== 206) throw new Error(`Book download failed (HTTP ${res.status})`);
+              bytes = await res.arrayBuffer(); if (bytes.byteLength !== end - start + 1) throw new Error('Incomplete book segment'); break;
+            } catch (e) { bytes = undefined; if (attempt === 2) throw new Error(`Book download failed at ${Math.round(start / item.sizeBytes * 100)}%. ${e instanceof Error ? e.message : ''}`); }
+            finally { clearTimeout(timer); abort.signal.removeEventListener('abort', cancel); }
           }
-          return new Blob(chunks);
-        };
-        const file = new File([await timed(download(), 300000, 'Book download timed out. Please retry on a faster connection.')], `${item.id}.${item.format}`);
+          if (!bytes) throw new Error('Book download failed');
+          chunks.push(bytes); setOpeningStatus(`Downloading book… ${Math.min(100, Math.round((start + bytes.byteLength) / item.sizeBytes * 100))}%`);
+          if (start === 0 && bytes.byteLength === item.sizeBytes) break;
+        }
+        const file = new File(chunks, `${item.id}.${item.format}`);
         setOpeningStatus('Preparing pages…');
         if (disposed) return;
         await timed(openReadingFile(view, file), 60000, 'The reader could not prepare the pages in time.');
