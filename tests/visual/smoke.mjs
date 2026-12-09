@@ -19,14 +19,7 @@ const OUT = path.join(HERE, 'out');
 const modes = process.argv.slice(2).filter(m => ['pc', 'tv'].includes(m));
 const failures = [];
 
-function findBrowser() {
-  const candidates = [process.env.CRIMSONFIN_BROWSER,
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-    '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge'];
-  return candidates.find(p => p && existsSync(p));
-}
+import { findBrowser } from '../../tools/find-browser.mjs';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 

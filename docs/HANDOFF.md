@@ -279,3 +279,8 @@ published compressed metadata export.
 - Authenticated cover endpoint extracts and caches PDF first pages and EPUB/CBZ raster covers. Requires Poppler pdftoppm, Python3 and ImageMagick convert (installed on hoesmad). Unsupported formats fall back to the format card. Jobs are serialized, timed out and bounded; failed covers are negatively cached.
 - Added GlobalComix manga download link: eligible purchases provide PDFs for manual import into Manga roots. No third-party purchase/download API integration is claimed.
 - Reader visual tests now exercise zoom/reset and Night on PC/TV, alongside EPUB/PDF/CBZ/CBR opening. Live Metro PDF cover extraction checked.
+
+- Python test runner now discovers python3/python; browser tests discover the existing Puppeteer Chrome cache. No missing runtime dependencies remain on hoesmad; Pillow is not required by the cover pipeline.
+- MangaKatana directory was reachable and offers title listings; no documented API found. Added external directory discovery link, not an automated downloader.
+
+- PDF artwork now first uses a rate-limited, exact normalized-title Open Library search and caches a matching cover. Matching is at work/title level, so the cover may depict a different edition. Falls back to the first PDF page. Verified Metro 2034 artwork.

@@ -46,7 +46,7 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
     })();
     return () => { disposed = true; abort.abort(); document.removeEventListener('keydown', keyboard); view.close(); view.book?.destroy?.(); view.remove(); viewRef.current = null; document.body.style.overflow = oldOverflow; previousFocus?.focus(); };
   }, [item.id, userId]);
-  useEffect(() => { viewRef.current?.renderer?.setStyles?.(`html { font-size: ${font}px !important; color: ${dark ? '#eee5d6' : '#24211e'}; background: ${dark ? '#201d22' : '#f5f0e5'}; } body { line-height: 1.65; }`); }, [font, dark, loading]);
+  useEffect(() => { viewRef.current?.renderer?.setStyles?.(`html { font-size: ${font}px !important; color: ${dark ? '#eee5d6' : '#24211e'} !important; background: ${dark ? '#201d22' : '#f5f0e5'} !important; } body { line-height: 1.65; color: inherit !important; background: transparent !important; }`); }, [font, dark, loading]);
   useEffect(() => { if (fixed) viewRef.current?.renderer?.setAttribute("zoom", `fit-page:${zoom}`); }, [fixed, zoom, loading]);
   return <section className="book-reader" role="dialog" aria-modal="true" aria-label={`Reading ${item.title}`} onKeyDown={e => {
       if (e.key !== 'Tab') return;

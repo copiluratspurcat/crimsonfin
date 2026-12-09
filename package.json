@@ -10,7 +10,7 @@
     "build": "vite build",
     "start": "node server/index.mjs",
     "test": "node --test tests/*.test.mjs",
-    "test:py": "python -m unittest discover -s tests -p \"test_*.py\"",
+    "test:py": "node tools/test-python.mjs",
     "test:visual": "node tests/visual/smoke.mjs",
     "typecheck": "tsc --noEmit -p web",
     "mock": "node tools/mock-server.mjs",
@@ -19,7 +19,8 @@
     "desktop:dist": "npm run build && electron-builder --win nsis --linux AppImage deb --publish never",
     "pack:linux": "npm run build && electron-builder --linux deb AppImage --publish never",
     "pack:win": "npm run build && electron-builder --win nsis --publish never",
-    "pack:mac": "electron-builder --mac dmg --arm64 --x64 --publish never"
+    "pack:mac": "electron-builder --mac dmg --arm64 --x64 --publish never",
+    "test:reading": "node tests/visual/reading.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",

@@ -1,8 +1,28 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdir, readFile, mkdtemp, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, basename, extname } from 'node:path';
 const exec = promisify(execFile);
+let lastLookup = 0;
+export const coverTitle = filename => basename(filename, extname(filename)).replace(/[._]/g, ' ').split(/\s+by\s+/i)[0].replace(/\[[^\]]*\]|\([^)]*\)/g, '').replace(/\s*-(?:FL|retail|ebook)$/i,'').trim();
+const normalize = s => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+async function boundedResponse(url, limit) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'CrimsonFin/2.5.31 (https://github.com/copiluratspurcat/crimsonfin)' } });
+  if (!res.ok) throw new Error('Cover provider unavailable');
+  const chunks=[]; let size=0;
+  for await (const chunk of res.body) { size+=chunk.length; if(size>limit)throw new Error('Cover response too large'); chunks.push(chunk); }
+  return Buffer.concat(chunks);
+}
+async function lookupCover(filename) {
+  const title=coverTitle(filename); if(title.length<3)return;
+  await new Promise(resolve=>setTimeout(resolve,Math.max(0,lastLookup+1100-Date.now())));lastLookup=Date.now();
+  const query=new URLSearchParams({title,fields:'title,cover_i',limit:'5',lang:'en'});
+  const data=JSON.parse((await boundedResponse('https://openlibrary.org/search.json?'+query,100000)).toString());
+  const match=data.docs?.find(d=>normalize(d.title||'')===normalize(title)&&Number.isSafeInteger(d.cover_i)&&d.cover_i>0);
+  if(!match)return;
+  const bytes=await boundedResponse(`https://covers.openlibrary.org/b/id/${match.cover_i}-M.jpg?default=false`,2000000);
+  if(bytes[0]===255&&bytes[1]===216)return bytes;
+}
 // Extract only one bounded raster image; never unpack archive paths onto disk.
 const zipImage = `import zipfile,sys
 with zipfile.ZipFile(sys.argv[1]) as z:
@@ -23,6 +43,9 @@ export function createCoverCache(directory) {
         const temp = await mkdtemp(join(directory, 'cover-'));
         try {
           if (/\.pdf$/i.test(filename)) {
+            // Prefer a title-matched catalog cover; text-only PDFs often lack artwork.
+            const remote = await lookupCover(filename).catch(()=>null);
+            if(remote) { const { writeFile } = await import('node:fs/promises'); await writeFile(output,remote); return remote; }
             await exec('pdftoppm', ['-f','1','-singlefile','-scale-to','600','-jpeg',filename,join(temp,'page')], { timeout: 20000, maxBuffer: 1024 * 1024 });
           } else {
             const { stdout } = await exec('python3', ['-c', zipImage, filename], { encoding: 'buffer', timeout: 15000, maxBuffer: 20 * 1024 * 1024 });

@@ -26,7 +26,7 @@ export async function makePDF(file) {
         },
         unload() { cache.get(i)?.forEach(u => URL.revokeObjectURL(u)); cache.delete(i); },
     }));
-    return { sections, metadata: { title: file.name }, rendition: { layout: 'pre-paginated' },
+    return { sections, metadata: { title: file.name }, rendition: { layout: 'pre-paginated', spread: 'none' },
         toc: sections.map((s,i) => ({ label: `Page ${i+1}`, href: s.id })),
         resolveHref: href => ({ index: Number(href) }), splitTOCHref: href => [href, null], getTOCFragment: doc => doc.documentElement,
         destroy() { for (const s of sections) s.unload(); void task.destroy(); }
