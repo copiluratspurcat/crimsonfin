@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { openReadingFile } from './book-engine.js';
 import type { ReadingItem } from './books';
 type TOC = { label: string; href: string; subitems?: TOC[] };
-type View = HTMLElement & { book?: { toc?: TOC[]; destroy?: () => void }; renderer?: HTMLElement & { setStyles?: (css: string) => void }; init: (options: { lastLocation?: string; showTextStart?: boolean }) => Promise<void>; close: () => void; goLeft: () => Promise<void>; goRight: () => Promise<void>; goTo: (href: string) => Promise<void>; goToFraction: (n: number) => Promise<void> };
+type View = HTMLElement & { isFixedLayout?: boolean; book?: { toc?: TOC[]; destroy?: () => void }; renderer?: HTMLElement & { setStyles?: (css: string) => void }; init: (options: { lastLocation?: string; showTextStart?: boolean }) => Promise<void>; close: () => void; goLeft: () => Promise<void>; goRight: () => Promise<void>; goTo: (href: string) => Promise<void>; goToFraction: (n: number) => Promise<void> };
 export function BookReader({ item, userId, onClose }: { item: ReadingItem; userId: string; onClose: () => void }) {
   const host = useRef<HTMLDivElement>(null), viewRef = useRef<View | null>(null);
   const closeRef = useRef(onClose); closeRef.current = onClose;
   const [loading, setLoading] = useState(true), [error, setError] = useState('');
   const [toc, setToc] = useState<TOC[]>([]), [fraction, setFraction] = useState(0);
+  const [fixed, setFixed] = useState(false), [zoom, setZoom] = useState(1);
   const [font, setFont] = useState(20), [dark, setDark] = useState(false), [rtl, setRtl] = useState(false);
   const key = `crimsonfin.reading.${userId}.${item.id}`;
   const action = (fn: (v: View) => Promise<void>) => { const v = viewRef.current; if (v) void fn(v).catch(() => setError('Could not open this page. Try another chapter.')); };
@@ -36,6 +37,7 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
         if (disposed) { view.close(); view.book?.destroy?.(); return; }
         const flatten = (entries: TOC[], depth = 0): TOC[] => entries.flatMap(t => [{ label: '— '.repeat(depth) + t.label, href: t.href }, ...flatten(t.subitems || [], depth + 1)]);
         setToc(flatten(view.book?.toc || []));
+        setFixed(!!view.isFixedLayout);
         view.renderer?.setStyles?.('html { font-size: 20px !important; color: #24211e; background: #f5f0e5; } body { line-height: 1.65; }');
         let lastLocation; try { lastLocation = localStorage.getItem(key) || undefined; } catch { /* optional */ }
         await view.init({ lastLocation, showTextStart: !lastLocation });
@@ -44,7 +46,8 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
     })();
     return () => { disposed = true; abort.abort(); document.removeEventListener('keydown', keyboard); view.close(); view.book?.destroy?.(); view.remove(); viewRef.current = null; document.body.style.overflow = oldOverflow; previousFocus?.focus(); };
   }, [item.id, userId]);
-  useEffect(() => { viewRef.current?.renderer?.setStyles?.(`html { font-size: ${font}px !important; color: ${dark ? '#eee5d6' : '#24211e'}; background: ${dark ? '#201d22' : '#f5f0e5'}; } body { line-height: 1.65; }`); }, [font, dark]);
+  useEffect(() => { viewRef.current?.renderer?.setStyles?.(`html { font-size: ${font}px !important; color: ${dark ? '#eee5d6' : '#24211e'} !important; background: ${dark ? '#201d22' : '#f5f0e5'} !important; } body { line-height: 1.65; color: inherit !important; background: transparent !important; }`); }, [font, dark, loading]);
+  useEffect(() => { if (fixed) viewRef.current?.renderer?.setAttribute("zoom", `fit-page:${zoom}`); }, [fixed, zoom, loading]);
   return <section className="book-reader" role="dialog" aria-modal="true" aria-label={`Reading ${item.title}`} onKeyDown={e => {
       if (e.key !== 'Tab') return;
       const controls = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled)'));
@@ -54,12 +57,13 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
     }}>
     <header className="reader-toolbar"><button autoFocus onClick={onClose}>Close reader</button><strong>{item.title}</strong>
       <select aria-label="Chapter or page" defaultValue="" disabled={loading} onChange={e => action(v => v.goTo(e.target.value))}><option value="" disabled>Chapters / pages</option>{toc.map((t,i) => <option key={i} value={t.href}>{t.label}</option>)}</select>
-      <button aria-label="Decrease font size" onClick={() => setFont(n => Math.max(12, n - 2))}>A−</button><button aria-label="Increase font size" onClick={() => setFont(n => Math.min(40, n + 2))}>A+</button>
+      <button aria-label={fixed ? "Zoom out" : "Decrease font size"} onClick={() => fixed ? setZoom(n => Math.max(0.5, n - 0.25)) : setFont(n => Math.max(12, n - 2))}>{fixed ? "−" : "A−"}</button><button aria-label={fixed ? "Zoom in" : "Increase font size"} onClick={() => fixed ? setZoom(n => Math.min(4, n + 0.25)) : setFont(n => Math.min(40, n + 2))}>{fixed ? "+" : "A+"}</button>
+      {fixed && <button onClick={() => setZoom(1)} aria-label="Reset page zoom">{Math.round(zoom * 100)}%</button>}
       <button aria-pressed={dark} onClick={() => setDark(d => !d)}>Night</button>
       {(item.kind === 'manga' || item.kind === 'comic') && <button aria-pressed={rtl} onClick={() => setRtl(r => !r)}>Right to left</button>}
     </header>
     {error && <p className="reader-error" role="alert">{error}</p>}
-    <div className="reader-body" ref={host}>{loading && <p className="reader-loading" role="status">Opening book…</p>}</div>
+    <div className={`reader-body${dark ? fixed ? " reader-night-pages" : " reader-night-text" : ""}`} ref={host}>{loading && <p className="reader-loading" role="status">Opening book…</p>}</div>
     <footer className="reader-footer"><button disabled={loading} onClick={() => action(v => rtl ? v.goRight() : v.goLeft())}>Previous</button><input type="range" min={0} max={1000} value={Math.round(fraction * 1000)} disabled={loading} aria-label="Reading progress" onChange={e => action(v => v.goToFraction(Number(e.target.value) / 1000))} /><span>{Math.round(fraction * 100)}%</span><button disabled={loading} onClick={() => action(v => rtl ? v.goLeft() : v.goRight())}>Next</button></footer>
   </section>;
 }

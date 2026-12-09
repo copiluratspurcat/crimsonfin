@@ -9,6 +9,10 @@ import { bestSeedCount } from './filelist-presentation';
 const Reader = lazy(() => import('./book-reader').then(m => ({ default: m.BookReader })));
 export type ReadingItem = { id: string; title: string; kind: 'book' | 'comic' | 'manga'; format: string; sizeBytes: number; addedAt: number };
 const labels = { book: 'Books', comic: 'Comics', manga: 'Manga' };
+function BookCover({ item }: { item: ReadingItem }) {
+  const [failed, setFailed] = useState(false);
+  return <span className={`reading-cover ${item.kind}`}>{failed ? <><BookOpen aria-hidden /><span>{item.format.toUpperCase()}</span></> : <img loading="lazy" src={`/api/reading/${item.id}/cover`} alt="" onError={() => setFailed(true)} />}</span>;
+}
 export function BooksPage({ user }: { user: Account }) {
   const qc = useQueryClient();
   const [kind, setKind] = useState<ReadingItem['kind']>('book');
@@ -33,14 +37,15 @@ export function BooksPage({ user }: { user: Account }) {
       <section aria-label={labels[kind]} className="stack">
         <div className="inline-form"><input aria-label="Filter reading library" placeholder={`Search your ${labels[kind].toLowerCase()}…`} value={filter} onChange={e => setFilter(e.target.value)} /><button className="btn" aria-label="Refresh reading library" onClick={() => void library.refetch()}><RefreshCw aria-hidden /></button></div>
         {library.error && <p className="error" role="alert">{library.error.message}</p>}
-        {library.isPending ? <Empty>Loading your library…</Empty> : !library.data?.configured ? <Empty>The reading library is not configured yet.</Empty> : visible.length ? <div className="reading-grid">{visible.map(item => <button className="reading-card" key={item.id} onClick={() => setReading(item)}>
-          <span className={`reading-cover ${item.kind}`}><BookOpen aria-hidden /><span>{item.format.toUpperCase()}</span></span>
+        {library.isPending ? <Empty>Loading your library…</Empty> : !library.data?.configured ? <Empty>The reading library is not configured yet.</Empty> : visible.length ? <div className="reading-grid">{visible.map(item => <button className="reading-card" data-format={item.format} key={item.id} onClick={() => setReading(item)}>
+          <BookCover item={item} />
           <strong>{item.title}</strong><small>Read now · {(item.sizeBytes / 1024 / 1024).toFixed(1)} MB</small>
         </button>)}</div> : <Empty>{filter ? 'No matching titles in your library.' : `No ${labels[kind].toLowerCase()} yet. Completed downloads appear here automatically.`}</Empty>}
         {library.data?.truncated && <p className="muted">This library exceeds the scan limit. Ask an administrator to split large collections into smaller libraries.</p>}
       </section>
       <aside className="panel stack">
-        <h2>Find something to read</h2><p className="muted">Look up titles in FileList’s Books and Docs categories. Availability depends on the tracker.</p>
+        <h2>Find something to read</h2><small>Catalog cover artwork from <a href="https://openlibrary.org" target="_blank" rel="noreferrer">Open Library</a>; local cover pages are used when no match is available.</small>
+        {kind === 'manga' && <p><a href="https://mangakatana.com/manga" target="_blank" rel="noreferrer">Browse MangaKatana’s directory</a> for title discovery, or <a href="https://globalcomix.com/downloads?type=manga" target="_blank" rel="noreferrer">Browse downloadable manga on GlobalComix</a>. Eligible purchases include a PDF. Ask an administrator to place downloaded files in the Manga library.</p>}<p className="muted">Look up titles in FileList’s Books and Docs categories. Availability depends on the tracker.</p>
         <MediaTypeSelect readingOnly value={kind} onChange={value => { setKind(value as ReadingItem['kind']); queue.reset(); }} label="Search for" />
         <p className="muted">FileList groups books, comics and manga together; search by title. This selection also chooses the destination library.</p>
         <form className="inline-form" onSubmit={e => { e.preventDefault(); setCommitted(search.trim()); queue.reset(); }}><input aria-label="Search FileList books" placeholder="Title, author, comic or manga…" minLength={2} maxLength={100} required value={search} onChange={e => setSearch(e.target.value)} /><button className="btn" aria-label="Search reading releases"><Search aria-hidden /></button></form>

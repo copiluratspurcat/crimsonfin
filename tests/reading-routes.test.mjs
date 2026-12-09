@@ -12,7 +12,7 @@ test('reading routes enforce sessions, admin downloads and scoped search; reader
  throw new Error('Unexpected request');
  }});
  await new Promise(r=>gateway.server.listen(0,'127.0.0.1',r));t.after(async()=>{await new Promise(r=>gateway.server.close(r));gateway.db.close();});const base=`http://127.0.0.1:${gateway.server.address().port}`;
- for(const endpoint of ['/api/reading','/api/reading/'+ 'a'.repeat(64)+'/file'])assert.equal((await fetch(base+endpoint)).status,401);
+ for(const endpoint of ['/api/reading','/api/reading/'+ 'a'.repeat(64)+'/file','/api/reading/'+ 'a'.repeat(64)+'/cover'])assert.equal((await fetch(base+endpoint)).status,401);
  const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'reader',password:'test'})});const headers={cookie:login.headers.get('set-cookie').split(';')[0],'content-type':'application/json'};
  const search=await fetch(base+'/api/filelist/search?kind=manga&q=Original',{headers});assert.equal(search.status,200);assert.equal(category,'29,16');assert.equal((await search.json()).results.length,1);
  assert.equal((await fetch(base+'/api/filelist/search?kind=games&q=Original',{headers})).status,400);

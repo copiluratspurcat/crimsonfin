@@ -1,3 +1,4 @@
+import { createCoverCache } from './reading-covers.mjs';
 import { readdir, realpath, stat, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { posix as path } from 'node:path';
@@ -9,6 +10,7 @@ const fail = (message, status = 404) => Object.assign(new Error(message), { stat
 const child = (root, file) => file.startsWith(root + '/');
 export function createReadingLibrary({ env, downloadManager, storageProvider = getStorageReport }) {
   let cache = null, inFlight;
+  const coverCache = createCoverCache(path.resolve(env.READING_COVER_CACHE || 'data/reading-covers')); 
   async function scan() {
     const roots = storageProvider(env).flatMap(d => ['book', 'comic', 'manga'].filter(k => d[k + 'Folder']).map(kind => ({ kind, root: d[kind + 'Folder'] })));
     if (!roots.length) return { items: [], configured: false, truncated: false, files: new Map() };
@@ -74,5 +76,14 @@ export function createReadingLibrary({ env, downloadManager, storageProvider = g
       await pipeline(handle.createReadStream({ start, end, autoClose: false }), res);
     } finally { await handle.close(); }
   }
-  return { list, serve };
+  async function cover(req, res, id) {
+    const found = (await current()).files.get(id);
+    if (!found || await realpath(found.filename).catch(() => '') !== found.filename) throw fail('Cover not found');
+    const info = await stat(found.filename);
+    const key = createHash('sha256').update(id + ':' + info.size + ':' + info.mtimeMs).digest('hex');
+    let bytes;
+    try { bytes = await coverCache(key, found.filename); } catch { throw fail('No cover available'); }
+    res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' }); res.end(bytes);
+  }
+  return { list, serve, cover };
 }

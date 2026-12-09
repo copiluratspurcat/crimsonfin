@@ -46,3 +46,22 @@ allowed for the bundled CBR decoder, not JavaScript eval.
 Verification: `npm test`, `python3 -m unittest discover -s tests -p 'test_*.py'`,
 `npm run typecheck`, `npm run build`, `npm run test:visual`, and
 `node tests/visual/reading.mjs` with `CRIMSONFIN_BROWSER` set to Chromium.
+
+## Covers and reader controls (2.5.31)
+PDF pages and comics have 50–400% page zoom and a reset-to-fit button. PDF pages
+are displayed individually. Night mode darkens raster pages; EPUB text keeps
+font-size controls and a dark background.
+
+The gateway caches PDF first-page thumbnails and raster covers from EPUB/CBZ
+archives in `data/reading-covers`. It uses `pdftoppm`, Python 3 and ImageMagick
+`convert`. Cover failures retain the format placeholder; no remote title match
+is guessed. The endpoint requires the same login as the reading library.
+
+Manga discovery links include MangaKatana's public directory and GlobalComix's
+PDF download catalog. These links do not automatically download chapters.
+Eligible GlobalComix PDFs can be placed in a configured Manga folder.
+
+Tests discover Python 3 and an installed/cached Chromium browser automatically.
+Override the latter with `CRIMSONFIN_BROWSER` if needed.
+
+- PDF artwork now first uses a rate-limited, exact normalized-title Open Library search and caches a matching cover. Matching is at work/title level, so the cover may depict a different edition. Falls back to the first PDF page. Verified Metro 2034 artwork.

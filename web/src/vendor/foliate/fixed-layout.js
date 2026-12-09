@@ -43,6 +43,7 @@ export class FixedLayout extends HTMLElement {
     #center
     #side
     #zoom
+    #zoomFactor = 1
     constructor() {
         super()
 
@@ -52,8 +53,8 @@ export class FixedLayout extends HTMLElement {
             width: 100%;
             height: 100%;
             display: flex;
-            justify-content: center;
-            align-items: center;
+            justify-content: safe center;
+            align-items: safe center;
             overflow: auto;
         }`)
 
@@ -62,6 +63,8 @@ export class FixedLayout extends HTMLElement {
     attributeChangedCallback(name, _, value) {
         switch (name) {
             case 'zoom':
+                this.#zoomFactor = value?.startsWith('fit-page:') ? Math.max(0.5, Math.min(4, Number(value.split(':')[1]) || 1)) : 1
+                if (value?.startsWith('fit-page:')) value = 'fit-page'
                 this.#zoom = value !== 'fit-width' && value !== 'fit-page'
                     ? parseFloat(value) : value
                 this.#render()
@@ -115,7 +118,7 @@ export class FixedLayout extends HTMLElement {
         const blankWidth = left.width ?? right.width ?? 0
         const blankHeight = left.height ?? right.height ?? 0
 
-        const scale = typeof this.#zoom === 'number' && !isNaN(this.#zoom)
+        const scale = this.#zoomFactor * (typeof this.#zoom === 'number' && !isNaN(this.#zoom)
             ? this.#zoom
             : (this.#zoom === 'fit-width'
                 ? (portrait || this.#center
@@ -130,7 +133,7 @@ export class FixedLayout extends HTMLElement {
                         height / Math.max(
                             left.height ?? blankHeight,
                             right.height ?? blankHeight)))
-            ) || 1
+            ) || 1)
 
         const transform = frame => {
             let { element, iframe, width, height, blank, onZoom } = frame

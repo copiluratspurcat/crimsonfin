@@ -3,7 +3,10 @@ export const makeComicBook = ({ entries, loadBlob, getSize }, file) => {
     const urls = new Map()
     const load = async name => {
         if (cache.has(name)) return cache.get(name)
-        const src = URL.createObjectURL(await loadBlob(name))
+        const data = await loadBlob(name)
+        const extension = name.split('.').pop().toLowerCase()
+        const type = ({ svg: 'image/svg+xml', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif' })[extension]
+        const src = URL.createObjectURL(type ? new Blob([data], { type }) : data)
         const page = URL.createObjectURL(
             new Blob([`<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin: 0"><img src="${src}"></body></html>`], { type: 'text/html' }))
         urls.set(name, [src, page])

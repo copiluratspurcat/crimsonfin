@@ -273,3 +273,14 @@ published compressed metadata export.
 - Reader progress is browser-local. FileList groups reading releases in Books/Docs; chosen type sets the destination. Live API credentials verified; no real book download was queued for testing.
 - Vite replaces Emscripten dynamic function wrappers with closures so CBR works under the existing strict CSP. Reader frames cannot run scripts.
 - Live reading roots configured on ADATA and WD1TBLU. Release 2.5.30 deployment requested by owner.
+
+## Reader controls and covers (2.5.31)
+- Fixed-layout documents use fit-relative page zoom (50–400%) and a reset button; reflowable books retain font size controls. Night mode now filters PDF/comic page images and applies text styles after reader initialization.
+- Authenticated cover endpoint extracts and caches PDF first pages and EPUB/CBZ raster covers. Requires Poppler pdftoppm, Python3 and ImageMagick convert (installed on hoesmad). Unsupported formats fall back to the format card. Jobs are serialized, timed out and bounded; failed covers are negatively cached.
+- Added GlobalComix manga download link: eligible purchases provide PDFs for manual import into Manga roots. No third-party purchase/download API integration is claimed.
+- Reader visual tests now exercise zoom/reset and Night on PC/TV, alongside EPUB/PDF/CBZ/CBR opening. Live Metro PDF cover extraction checked.
+
+- Python test runner now discovers python3/python; browser tests discover the existing Puppeteer Chrome cache. No missing runtime dependencies remain on hoesmad; Pillow is not required by the cover pipeline.
+- MangaKatana directory was reachable and offers title listings; no documented API found. Added external directory discovery link, not an automated downloader.
+
+- PDF artwork now first uses a rate-limited, exact normalized-title Open Library search and caches a matching cover. Matching is at work/title level, so the cover may depict a different edition. Falls back to the first PDF page. Verified Metro 2034 artwork.
