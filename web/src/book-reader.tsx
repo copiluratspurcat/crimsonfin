@@ -14,7 +14,7 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
   const key = `crimsonfin.reading.${userId}.${item.id}`;
   const action = (fn: (v: View) => Promise<void>) => { const v = viewRef.current; if (v) void fn(v).catch(() => setError('Could not open this page. Try another chapter.')); };
   useEffect(() => {
-    const abort = new AbortController(); let disposed = false;
+    const abort = new AbortController(); let disposed = false; let ready = false; let turning = false;
     let deadline: ReturnType<typeof setTimeout>;
     const timed = <T,>(work: Promise<T>, ms: number, message: string): Promise<T> => new Promise((resolve, reject) => {
       deadline = setTimeout(() => { reject(new Error(message)); abort.abort(); }, ms);
@@ -26,12 +26,14 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
     view.addEventListener('relocate', event => { const detail = (event as CustomEvent).detail; setFraction(Number(detail.fraction) || 0); if (detail.cfi) { try { localStorage.setItem(key, detail.cfi); } catch { /* private browsing */ } } });
     const keyboard = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); closeRef.current(); return; }
-      if ((e.target as HTMLElement)?.matches?.('input,select,button')) return;
-      if (e.key === 'ArrowLeft') { e.preventDefault(); void view.goLeft(); }
-      if (e.key === 'ArrowRight') { e.preventDefault(); void view.goRight(); }
+      if ((e.target as HTMLElement)?.closest?.('input,select,textarea,[contenteditable=true]')) return;
+      if (!ready || e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      e.preventDefault(); e.stopPropagation();
+      if (turning) return; turning = true;
+      void (e.key === 'ArrowLeft' ? view.goLeft() : view.goRight()).catch(() => setError('Could not open this page.')).finally(() => { turning = false; });
     };
-    document.addEventListener('keydown', keyboard);
-    view.addEventListener('load', event => { const doc = (event as CustomEvent).detail.doc as Document; doc.addEventListener('keydown', keyboard); });
+    document.addEventListener('keydown', keyboard, true);
+    view.addEventListener('load', event => { const doc = (event as CustomEvent).detail.doc as Document; doc.addEventListener('keydown', keyboard, true); });
     void (async () => {
       try {
         if (item.sizeBytes > 512 * 1024 ** 2) throw new Error('This file is larger than the reader’s 512 MB limit. Choose a smaller volume.');
@@ -80,10 +82,10 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
         view.renderer?.setStyles?.('html { font-size: 20px !important; color: #24211e; background: #f5f0e5; } body { line-height: 1.65; }');
         let lastLocation; try { lastLocation = localStorage.getItem(key) || undefined; } catch { /* optional */ }
         await timed(view.init({ lastLocation, showTextStart: !lastLocation }), 30000, 'The first page did not render. Please reopen the book.');
-        setLoading(false);
+        ready = true; setLoading(false);
       } catch (e) { if (!disposed) { setError(e instanceof Error ? e.message : 'This book could not be opened. It may be encrypted or damaged.'); setLoading(false); } }
     })();
-    return () => { disposed = true; clearTimeout(deadline); abort.abort(); document.removeEventListener('keydown', keyboard); view.close(); view.book?.destroy?.(); view.remove(); viewRef.current = null; document.body.style.overflow = oldOverflow; previousFocus?.focus(); };
+    return () => { disposed = true; clearTimeout(deadline); abort.abort(); document.removeEventListener('keydown', keyboard, true); view.close(); view.book?.destroy?.(); view.remove(); viewRef.current = null; document.body.style.overflow = oldOverflow; previousFocus?.focus(); };
   }, [item.id, userId]);
   useEffect(() => { viewRef.current?.renderer?.setStyles?.(`html { font-size: ${font}px !important; color: ${dark ? '#eee5d6' : '#24211e'} !important; background: ${dark ? '#201d22' : '#f5f0e5'} !important; } body { line-height: 1.65; color: inherit !important; background: transparent !important; }`); }, [font, dark, loading]);
   useEffect(() => { if (fixed) viewRef.current?.renderer?.setAttribute("zoom", `fit-page:${zoom}`); }, [fixed, zoom, loading]);
