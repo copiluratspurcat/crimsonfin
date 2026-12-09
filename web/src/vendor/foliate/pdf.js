@@ -24,7 +24,9 @@ export async function makePDF(file, signal) {
             const image = URL.createObjectURL(blob);
             const url = URL.createObjectURL(new Blob([`<!doctype html><html><head><meta name="viewport" content="width=${viewport.width}, height=${viewport.height}"></head><body style="margin:0"><img alt="Page ${i+1}" src="${image}" width="${viewport.width}" height="${viewport.height}"></body></html>`], { type: 'text/html' }));
             canvas.width = 0; canvas.height = 0; page.cleanup();
-            cache.set(i, [image, url]); return url;
+            cache.set(i, [image, url]);
+            if (!signal?.aborted) for (const n of [i+1,i+2]) if(n < pdf.numPages) void pdf.getPage(n+1).then(p => p.getOperatorList()).catch(() => {});
+            return url;
         },
         unload() { cache.get(i)?.forEach(u => URL.revokeObjectURL(u)); cache.delete(i); },
     }));
