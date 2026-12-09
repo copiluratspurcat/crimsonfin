@@ -2,8 +2,10 @@
 import * as pdfjs from 'pdfjs-dist';
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 pdfjs.GlobalWorkerOptions.workerSrc = worker;
-export async function makePDF(file) {
-    const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, useSystemFonts: true });
+export async function makePDF(file, signal) {
+    const task = pdfjs.getDocument({ ...(file.url ? { url: file.url, disableStream: true, disableAutoFetch: true, rangeChunkSize: 262144 } : { data: new Uint8Array(await file.arrayBuffer()) }), isEvalSupported: false, useSystemFonts: true });
+    const cancel = () => { void task.destroy(); };
+    signal?.addEventListener("abort", cancel, { once: true });
     const pdf = await task.promise;
     if (pdf.numPages > 10000) { await task.destroy(); throw new Error('PDF exceeds the page limit'); }
     const cache = new Map();
@@ -29,6 +31,6 @@ export async function makePDF(file) {
     return { sections, metadata: { title: file.name }, rendition: { layout: 'pre-paginated', spread: 'none' },
         toc: sections.map((s,i) => ({ label: `Page ${i+1}`, href: s.id })),
         resolveHref: href => ({ index: Number(href) }), splitTOCHref: href => [href, null], getTOCFragment: doc => doc.documentElement,
-        destroy() { for (const s of sections) s.unload(); void task.destroy(); }
+        destroy() { signal?.removeEventListener("abort", cancel); for (const s of sections) s.unload(); void task.destroy(); }
     };
 }

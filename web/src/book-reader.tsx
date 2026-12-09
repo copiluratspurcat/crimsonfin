@@ -38,7 +38,12 @@ export function BookReader({ item, userId, onClose }: { item: ReadingItem; userI
     void (async () => {
       try {
         if (item.sizeBytes > 512 * 1024 ** 2) throw new Error('This file is larger than the reader’s 512 MB limit. Choose a smaller volume.');
-        if (item.format === 'cbr') {
+        if (item.format === 'pdf') {
+          setOpeningStatus('Loading PDF pages…');
+          await import('./book-engine.js');
+          const { makePDF } = await import('./vendor/foliate/pdf.js');
+          await timed((async () => { const book = await makePDF({name:item.title,url:'/api/reading/'+item.id+'/file'}, abort.signal); if (!disposed) await view.open(book); })(), 60000, 'PDF opening timed out');
+        } else if (item.format === 'cbr') {
           setOpeningStatus('Preparing comic on server…');
           const base = '/api/reading/' + item.id + '/comic';
           const response = await timed(fetch(base, { signal: abort.signal }), 60000, 'Comic preparation timed out');
