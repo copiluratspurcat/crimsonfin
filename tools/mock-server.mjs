@@ -118,6 +118,7 @@ export function createMockServer({ dist = path.join(ROOT, 'dist'), art = path.jo
       res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'max-age=3600' }); return res.end(readFileSync(file));
     }
     if (p === '/api/health') return json(res, 200, { ok: true });
+    if (p === '/api/reading/progress') return json(res,200,{});
     if (p === '/api/reading') return json(res, 200, { configured: true, items: [], truncated: false });
     if (p === '/api/auth/me') return json(res, 200, { user: { id: 'u', name: 'guest', isAdmin: true }, titleTranslations: true });
     if (p === '/api/library') {

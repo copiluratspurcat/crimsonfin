@@ -1,3 +1,4 @@
+import { saveProgress, syncProgress, localProgress } from './reading-progress';
 import { useEffect, useRef, useState } from 'react';
 import { openReadingFile } from './book-engine.js';
 import type { ReadingItem } from './books';
@@ -24,7 +25,7 @@ function LegacyReader({ item, userId, onClose }: { item: ReadingItem; userId: st
     const previousFocus = document.activeElement as HTMLElement | null;
     const oldOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
     const view = document.createElement('foliate-view') as View; viewRef.current = view; host.current!.append(view);
-    view.addEventListener('relocate', event => { const detail = (event as CustomEvent).detail; setFraction(Number(detail.fraction) || 0); if (detail.cfi) { try { localStorage.setItem(key, detail.cfi); localStorage.setItem(key + ".progress", JSON.stringify({ fraction: Number(detail.fraction) || 0, label: detail.pageItem?.label || detail.tocItem?.label || "", updatedAt: Date.now() })); } catch { /* private browsing */ } } });
+    view.addEventListener('relocate', event => { const detail = (event as CustomEvent).detail; setFraction(Number(detail.fraction) || 0); if (detail.cfi) { if(ready)void saveProgress(userId,item.id,{location:detail.cfi,fraction:Number(detail.fraction)||0,label:detail.pageItem?.label||detail.tocItem?.label||'',updatedAt:Date.now()}).catch(e=>window.dispatchEvent(new CustomEvent('reading-sync-error',{detail:e.message}))); try { localStorage.setItem(key, detail.cfi); localStorage.setItem(key + ".progress", JSON.stringify({ fraction: Number(detail.fraction) || 0, label: detail.pageItem?.label || detail.tocItem?.label || "", updatedAt: Date.now() })); } catch { /* private browsing */ } } });
     const keyboard = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); closeRef.current(); return; }
       if ((e.target as HTMLElement)?.closest?.('input,select,textarea,[contenteditable=true]')) return;
@@ -88,7 +89,7 @@ function LegacyReader({ item, userId, onClose }: { item: ReadingItem; userId: st
         view.renderer?.setStyles?.('html { font-size: 20px !important; color: #24211e; background: #f5f0e5; } body { line-height: 1.65; }');
         let lastLocation; try { lastLocation = localStorage.getItem(key) || undefined; } catch { /* optional */ }
         await timed(view.init({ lastLocation, showTextStart: !lastLocation }), 30000, 'The first page did not render. Please reopen the book.');
-        ready = true; setLoading(false);
+        ready = true; setLoading(false);const initial=localProgress(userId,item.id);if(initial)void saveProgress(userId,item.id,initial).catch(e=>window.dispatchEvent(new CustomEvent('reading-sync-error',{detail:e.message})));
       } catch (e) { if (!disposed) { setError(e instanceof Error ? e.message : 'This book could not be opened. It may be encrypted or damaged.'); setLoading(false); } }
     })();
     return () => { disposed = true; clearTimeout(deadline); abort.abort(); document.removeEventListener('keydown', keyboard, true); view.close(); view.book?.destroy?.(); view.remove(); viewRef.current = null; document.body.style.overflow = oldOverflow; previousFocus?.focus(); };
@@ -116,7 +117,7 @@ function LegacyReader({ item, userId, onClose }: { item: ReadingItem; userId: st
   </section>;
 }
 
-export function BookReader(props: {item: ReadingItem; userId:string; onClose:()=>void}) {
+function ReadyBookReader(props: {item: ReadingItem; userId:string; onClose:()=>void}) {
  return props.item.format === 'pdf' ? <ImageReader key={props.item.id} {...props}/> : <LegacyReader {...props}/>;
 }
 function ImageReader({item,userId,onClose}: {item:ReadingItem;userId:string;onClose:()=>void}) {
@@ -126,8 +127,15 @@ function ImageReader({item,userId,onClose}: {item:ReadingItem;userId:string;onCl
  const [dark,setDark]=useState(false), [focus,setFocus]=useState(false), [rtl,setRtl]=useState(false), [zoom,setZoom]=useState(1);
  useEffect(()=>{const a=new AbortController();const t=setTimeout(()=>a.abort(),15000);setError('');fetch(base,{signal:a.signal}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()}).then(m=>{if(!Number.isInteger(m.count)||m.count<1||m.count>10000)throw Error('Invalid page count');let n=0;try{const saved=JSON.parse(localStorage.getItem(key+'.progress')||'{}');n=Number.isInteger(saved.page)?saved.page:Math.round((Number(saved.fraction)||0)*Math.max(0,m.count-1));}catch{}setPage(Math.max(0,Math.min(m.count-1,n)));setCount(m.count)}).catch(e=>{if(!a.signal.aborted)setError(String(e));else setError('Page list timed out. Retry.');}).finally(()=>clearTimeout(t));return()=>{clearTimeout(t);a.abort()}},[base,key,attempt]);
  const go=(n:number)=>{const next=Math.max(0,Math.min(count-1,n));if(next!==page){setLoaded(false);setError('');setPage(next)}};
- useEffect(()=>{if(!count||!loaded)return;try{localStorage.setItem(key,'page:'+page);localStorage.setItem(key+'.progress',JSON.stringify({page,fraction:(page+1)/count,label:'Page '+(page+1),updatedAt:Date.now()}))}catch{};const imgs=[page+1,page+2,page+3].filter(n=>n<count).map(n=>{const i=new Image();i.src=base+'/'+n;return i});return()=>{imgs.length=0}},[page,count,loaded,base,key]);
+ useEffect(()=>{if(!count||!loaded)return;void saveProgress(userId,item.id,{location:'page:'+page,page,fraction:(page+1)/count,label:'Page '+(page+1),updatedAt:Date.now()}).catch(e=>window.dispatchEvent(new CustomEvent('reading-sync-error',{detail:e.message})));try{localStorage.setItem(key,'page:'+page);localStorage.setItem(key+'.progress',JSON.stringify({page,fraction:(page+1)/count,label:'Page '+(page+1),updatedAt:Date.now()}))}catch{};const imgs=[page+1,page+2,page+3].filter(n=>n<count).map(n=>{const i=new Image();i.src=base+'/'+n;return i});return()=>{imgs.length=0}},[page,count,loaded,base,key]);
  useEffect(()=>{const f=(e:KeyboardEvent)=>{if(e.key==='Escape'){onClose();return}if((e.target as HTMLElement)?.closest('input,select,textarea'))return;if(count&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();go(page+((e.key==='ArrowRight')!==rtl?1:-1))}};document.addEventListener('keydown',f);return()=>document.removeEventListener('keydown',f)},[page,count,rtl,onClose]);
  useEffect(()=>{if(!count||loaded||error)return;const t=setTimeout(()=>setError('Page image timed out. Retry.'),20000);return()=>clearTimeout(t)},[page,count,loaded,error,attempt]);
  return <section className={'book-reader'+(focus?' reader-focus':'')} role="dialog" aria-modal="true"><header className="reader-toolbar"><button onClick={onClose}>Close reader</button><strong>{item.title}</strong><select aria-label="Chapter or page" value={page} disabled={!count} onChange={e=>go(Number(e.target.value))}>{Array.from({length:count},(_,i)=><option key={i} value={i}>Page {i+1}</option>)}</select><button onClick={()=>setZoom(z=>Math.max(.5,z-.25))}>−</button><button onClick={()=>setZoom(z=>Math.min(4,z+.25))}>+</button><button onClick={()=>setZoom(1)}>{Math.round(zoom*100)}%</button><button className="reader-focus-toggle" aria-pressed={focus} onClick={()=>setFocus(v=>!v)}>Focus</button><button aria-pressed={dark} onClick={()=>setDark(v=>!v)}>Night</button><button aria-pressed={rtl} onClick={()=>setRtl(v=>!v)}>Right to left</button></header><div className={'reader-body'+(dark||focus?' reader-night-pages':'')} style={{overflow:'auto',display:'flex',justifyContent:'center',alignItems:zoom>1?'flex-start':'center'}}>{!loaded&&!error&&<p className="reader-loading" role="status">{count?'Loading page…':'Opening page list…'}</p>}{error&&<div className="reader-error" style={{position:'absolute',zIndex:2,background:'#fff'}}>{error} <button onClick={()=>{setError('');setLoaded(false);setAttempt(a=>a+1)}}>Retry</button></div>}{count>0&&<img key={page+':'+attempt} src={base+'/'+page} alt={'Page '+(page+1)} onLoad={()=>{setLoaded(true);setError('')}} onError={()=>setError('Page image could not load.')} style={{display:'block',width:zoom>1?zoom*100+'%':'auto',height:zoom>1?'auto':zoom*100+'%',maxWidth:zoom>1?'none':'100%',objectFit:'contain',visibility:loaded?'visible':'hidden'}}/>}</div><footer className="reader-footer"><button disabled={!count||page===0} onClick={()=>go(page-1)}>Previous</button><input aria-label="Reading progress" type="range" min={0} max={Math.max(0,count-1)} value={page} disabled={!count} onChange={e=>go(Number(e.target.value))}/><span>{count?page+1:0} / {count}</span><button disabled={!count||page>=count-1} onClick={()=>go(page+1)}>Next</button></footer></section>;
+}
+
+export function BookReader(props: {item:ReadingItem;userId:string;onClose:()=>void}) {
+ const [ready,setReady]=useState(false),[error,setError]=useState('');
+ useEffect(()=>{let active=true;void syncProgress(props.userId,[props.item.id]).then(()=>{if(active)setReady(true)}).catch(e=>{if(active)setError(e.message)});const failed=(e:Event)=>setError((e as CustomEvent).detail);window.addEventListener('reading-sync-error',failed);return()=>{active=false;window.removeEventListener('reading-sync-error',failed)}},[props.userId,props.item.id]);
+ if(!ready)return <section className="book-reader"><button onClick={props.onClose}>Close reader</button><p role={error?'alert':'status'}>{error||'Loading account reading position…'}</p></section>;
+ return <>{error&&<p role="alert" style={{position:'fixed',bottom:60,left:20,zIndex:400,background:'#501b24',padding:12,color:'white'}}>{error}</p>}<ReadyBookReader {...props}/></>;
 }

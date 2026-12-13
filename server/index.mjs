@@ -107,6 +107,10 @@ function initDb(db) {
       user_id TEXT NOT NULL, item_id TEXT NOT NULL, dismissed_at INTEGER NOT NULL,
       PRIMARY KEY (user_id, item_id)
     );
+    CREATE TABLE IF NOT EXISTS reading_progress (
+      user_id TEXT NOT NULL, item_id TEXT NOT NULL, progress TEXT NOT NULL, updated_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, item_id)
+    );
     CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `);
 }
@@ -428,6 +432,21 @@ export function createAppServer(options = {}) {
         if (pathname === '/api/auth/me' && req.method === 'GET') {
           await refreshIdentity(user);
           return json(res, 200, { user: { id: user.userId, name: user.userName, isAdmin: user.isAdmin }, titleTranslations: !!titleToken });
+        }
+        if (pathname === '/api/reading/progress' && req.method === 'GET') {
+          return json(res,200,Object.fromEntries(db.prepare('SELECT item_id,progress FROM reading_progress WHERE user_id = ?').all(user.userId).map(r=>[r.item_id,JSON.parse(r.progress)])));
+        }
+        const progressMatch=pathname.match(/^\/api\/reading\/progress\/([a-f0-9]{64})$/);
+        if(progressMatch && req.method === 'PUT') {
+          verifyMutation(req);
+          const p=await bodyJson(req), id=progressMatch[1];
+          if(typeof p.location !== 'string'||!p.location.length||p.location.length>8192||typeof p.fraction!=='number'||!Number.isFinite(p.fraction)||p.fraction<0||p.fraction>1||typeof p.label!=='string'||p.label.length>500||(p.page!==undefined&&(!Number.isInteger(p.page)||p.page<0||p.page>10000))) failure('Invalid reading progress',400);
+          const existing=db.prepare('SELECT progress,updated_at FROM reading_progress WHERE user_id=? AND item_id=?').get(user.userId,id);
+          const updatedAt=p.migrate ? Math.min(Date.now(),Math.max(0,Number(p.updatedAt)||0)) : Date.now();
+          if(p.migrate && existing)return json(res,200,JSON.parse(existing.progress));
+          const saved={location:p.location,fraction:p.fraction,label:p.label,...(p.page!==undefined?{page:p.page}:{}),updatedAt};
+          db.prepare('INSERT INTO reading_progress VALUES (?,?,?,?) ON CONFLICT(user_id,item_id) DO UPDATE SET progress=excluded.progress,updated_at=excluded.updated_at').run(user.userId,id,JSON.stringify(saved),updatedAt);
+          return json(res,200,saved);
         }
         if (pathname === '/api/reading' && req.method === 'GET') {
           return json(res, 200, await readingLibrary.list());
