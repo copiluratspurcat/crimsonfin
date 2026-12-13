@@ -659,3 +659,9 @@ html:has(.player) { overflow: hidden; }
 
 .reading-resume { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(140px, 175px); gap: 20px; overflow-x: auto; padding: 4px 4px 14px; }
 .reading-resume progress { width: 100%; height: 5px; accent-color: var(--accent, #dc3545); }
+.reading-series { min-width: 0; }
+.reading-series > .reading-card { width: 100%; }
+.reading-volume-list { display: grid; gap: 8px; max-height: 360px; overflow: auto; margin-top: 12px; }
+.reading-volume-list button { white-space: normal; text-align: left; }
+.books-page aside label { display: grid; gap: 6px; }
+.books-page aside input,.books-page aside select { min-width: 0; width: 100%; }

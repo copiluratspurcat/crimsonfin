@@ -1,3 +1,4 @@
+import { createReadingDownloader } from './reading-downloader.mjs';
 import { createTitleTranslations } from './title-translations.mjs';
 import http from 'node:http';
 import https from 'node:https';
@@ -209,6 +210,7 @@ export function createAppServer(options = {}) {
   const titleToken = env.TMDB_READ_ACCESS_TOKEN?.trim();
   const titleTranslations = createTitleTranslations(titleToken, fetchImpl);
   const downloadManager = createDownloadManager({ env, fetchImpl });
+  const readingDownloader = createReadingDownloader({env,db});
   const readingLibrary = createReadingLibrary({ env, downloadManager });
   const filelist = createFilelistService({ env, db, crypto: crypt, downloadManager, fetchImpl });
   const requestsFlow = createRequestFulfillment({ db, filelist, downloadManager,
@@ -432,6 +434,13 @@ export function createAppServer(options = {}) {
         if (pathname === '/api/auth/me' && req.method === 'GET') {
           await refreshIdentity(user);
           return json(res, 200, { user: { id: user.userId, name: user.userName, isAdmin: user.isAdmin }, titleTranslations: !!titleToken });
+        }
+        if (pathname === '/api/admin/reading-downloader' && req.method === 'GET') {
+          await requireAdmin(user);return json(res,200,await readingDownloader.status());
+        }
+        if (['/api/admin/reading-downloader/preview','/api/admin/reading-downloader/queue'].includes(pathname) && req.method === 'POST') {
+          verifyMutation(req);await requireAdmin(user);const input=await bodyJson(req);
+          return json(res,200,await (pathname.endsWith('/preview')?readingDownloader.preview(input,user.userId):readingDownloader.queue(input,user.userId)));
         }
         if (pathname === '/api/reading/progress' && req.method === 'GET') {
           return json(res,200,Object.fromEntries(db.prepare('SELECT item_id,progress FROM reading_progress WHERE user_id = ?').all(user.userId).map(r=>[r.item_id,JSON.parse(r.progress)])));
@@ -872,6 +881,7 @@ export function createAppServer(options = {}) {
     queue.unref();
     server.on('close', () => { clearInterval(scan); clearInterval(queue); });
   }
+  server.on('close',()=>readingDownloader.close());
   return { server, db };
 }
 

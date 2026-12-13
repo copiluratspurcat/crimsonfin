@@ -1,3 +1,4 @@
+import { ReadingDownloader } from './reading-downloader';
 import { syncProgress } from './reading-progress';
 import { MediaTypeSelect } from './media-type';
 import { lazy, Suspense, useState } from 'react';
@@ -8,7 +9,7 @@ import { PageHead, Empty } from './ui';
 import { FileListRelease } from './filelist-release';
 import { bestSeedCount } from './filelist-presentation';
 const Reader = lazy(() => import('./book-reader').then(m => ({ default: m.BookReader })));
-export type ReadingItem = { id: string; title: string; kind: 'book' | 'comic' | 'manga'; format: string; sizeBytes: number; addedAt: number };
+export type ReadingItem = { id: string; title: string; kind: 'book' | 'comic' | 'manga'; format: string; sizeBytes: number; addedAt: number; seriesTitle?: string; seriesOrder?: number };
 const labels = { book: 'Books', comic: 'Comics', manga: 'Manga' };
 function BookCover({ item }: { item: ReadingItem }) {
   const [failed, setFailed] = useState(false);
@@ -17,6 +18,7 @@ function BookCover({ item }: { item: ReadingItem }) {
 export function BooksPage({ user }: { user: Account }) {
   const qc = useQueryClient();
   const [kind, setKind] = useState<ReadingItem['kind']>('book');
+  const [expanded, setExpanded] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
   const [search, setSearch] = useState('');
   const [committed, setCommitted] = useState('');
@@ -29,11 +31,14 @@ export function BooksPage({ user }: { user: Account }) {
   const progress = useQuery({ queryKey: ['downloadManager'], enabled: user.isAdmin, refetchInterval: 15000,
     queryFn: () => api<{ downloads: { hash: string; name: string; progress: number; folder: string }[] }>('/api/admin/downloads') });
   const visible = library.data?.items.filter(i => i.kind === kind && i.title.toLowerCase().includes(filter.toLowerCase())) || [];
+  const groups = new Map<string,ReadingItem[]>();
+  for(const item of visible){const key=(item.seriesTitle||item.title).toLocaleLowerCase();groups.set(key,[...(groups.get(key)||[]),item]);}
+  for(const items of groups.values())items.sort((a,b)=>(a.seriesOrder||0)-(b.seriesOrder||0)||a.title.localeCompare(b.title,undefined,{numeric:true}));
   const progressState = useQuery({queryKey:['reading-progress',user.id],enabled:!!library.data,queryFn:()=>syncProgress(user.id,(library.data?.items||[]).map(i=>i.id)),refetchInterval:15000});
   const resume = (library.data?.items || []).flatMap(item => {
     const saved=progressState.data?.[item.id];
     return saved ? [{ item, fraction:saved.fraction, label:saved.label, updatedAt:saved.updatedAt }] : [];
-  }).sort((a,b) => b.updatedAt - a.updatedAt);
+  }).sort((a,b) => b.updatedAt - a.updatedAt).filter((entry,index,all)=>all.findIndex(other=>other.item.kind===entry.item.kind&&(other.item.seriesTitle||other.item.title)===(entry.item.seriesTitle||entry.item.title))===index);
   return <div className="page books-page">
     <PageHead title="Books, comics & manga" meta="Your reading library. Open a title and pick up where you left off." />
     {progressState.error && <p role="alert" className="error">{progressState.error.message}</p>}
@@ -45,15 +50,13 @@ export function BooksPage({ user }: { user: Account }) {
       <section aria-label={labels[kind]} className="stack">
         <div className="inline-form"><input aria-label="Filter reading library" placeholder={`Search your ${labels[kind].toLowerCase()}…`} value={filter} onChange={e => setFilter(e.target.value)} /><button className="btn" aria-label="Refresh reading library" onClick={() => void library.refetch()}><RefreshCw aria-hidden /></button></div>
         {library.error && <p className="error" role="alert">{library.error.message}</p>}
-        {library.isPending ? <Empty>Loading your library…</Empty> : !library.data?.configured ? <Empty>The reading library is not configured yet.</Empty> : visible.length ? <div className="reading-grid">{visible.map(item => <button className="reading-card" data-format={item.format} key={item.id} onClick={() => setReading(item)}>
-          <BookCover item={item} />
-          <strong>{item.title}</strong><small>Read now · {(item.sizeBytes / 1024 / 1024).toFixed(1)} MB</small>
-        </button>)}</div> : <Empty>{filter ? 'No matching titles in your library.' : `No ${labels[kind].toLowerCase()} yet. Completed downloads appear here automatically.`}</Empty>}
+        {library.isPending ? <Empty>Loading your library…</Empty> : !library.data?.configured ? <Empty>The reading library is not configured yet.</Empty> : visible.length ? <div className="reading-grid">{[...groups].map(([group,items]) => items.length===1 ? <button className="reading-card" data-format={items[0].format} key={group} onClick={()=>setReading(items[0])}><BookCover item={items[0]}/><strong>{items[0].title}</strong><small>Read now · {(items[0].sizeBytes/1024/1024).toFixed(1)} MB</small></button> : <div className="reading-series" key={group}><button className="reading-card" aria-expanded={expanded===group} onClick={()=>setExpanded(expanded===group?null:group)}><BookCover item={items[0]}/><strong>{items[0].seriesTitle||items[0].title}</strong><small>{items.length} volumes / chapters · {expanded===group?'Hide':'Choose volume'}</small></button>{expanded===group&&<div className="reading-volume-list">{items.map(item=><button key={item.id} className="btn small" onClick={()=>setReading(item)}>{item.title}{progressState.data?.[item.id] ? ` · ${Math.round(progressState.data[item.id].fraction*100)}% read` : ''}</button>)}</div>}</div>)}</div> : <Empty>{filter ? 'No matching titles in your library.' : `No ${labels[kind].toLowerCase()} yet. Completed downloads appear here automatically.`}</Empty>}
         {library.data?.truncated && <p className="muted">This library exceeds the scan limit. Ask an administrator to split large collections into smaller libraries.</p>}
       </section>
       <aside className="panel stack">
         <h2>Find something to read</h2><small>Catalog cover artwork from <a href="https://openlibrary.org" target="_blank" rel="noreferrer">Open Library</a>; existing embedded artwork is used when available. No AI-generated covers.</small>
-        {kind === 'manga' && <div className="stack"><h3>Download manga files</h3><p><a href="https://chrishutton.itch.io/get-it-together" target="_blank" rel="noreferrer">Get It Together! — creator’s PDF download</a>. A 12-page manga, offered at a price you choose.</p><p><a href="https://konayachi.itch.io/to-you" target="_blank" rel="noreferrer">To: You — free PDF editions</a>. The creator offers the low-resolution PDFs for free.</p><p><a href="https://globalcomix.com/downloads?type=manga" target="_blank" rel="noreferrer">GlobalComix manga PDF downloads</a>. Eligible purchases include downloadable PDFs.</p><p className="muted">Download the PDF from its creator or publisher, then ask an administrator to add it to the Manga library.</p></div>}<p className="muted">Look up titles in FileList’s Books and Docs categories. Availability depends on the tracker.</p>
+        <ReadingDownloader user={user} onComplete={()=>void library.refetch()}/>
+        <p className="muted">Look up titles in FileList’s Books and Docs categories. Availability depends on the tracker.</p>
         <MediaTypeSelect readingOnly value={kind} onChange={value => { setKind(value as ReadingItem['kind']); queue.reset(); }} label="Search for" />
         <p className="muted">FileList groups books, comics and manga together; search by title. This selection also chooses the destination library.</p>
         <form className="inline-form" onSubmit={e => { e.preventDefault(); setCommitted(search.trim()); queue.reset(); }}><input aria-label="Search FileList books" placeholder="Title, author, comic or manga…" minLength={2} maxLength={100} required value={search} onChange={e => setSearch(e.target.value)} /><button className="btn" aria-label="Search reading releases"><Search aria-hidden /></button></form>

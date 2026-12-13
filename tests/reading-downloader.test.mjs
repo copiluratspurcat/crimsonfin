@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdtemp, writeFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
+import { readingSeries } from '../server/reading-series.mjs';
+import { createReadingDownloader,validateSource,validateSelection } from '../server/reading-downloader.mjs';
+test('series grouping understands volumes and comic issues without merging unrelated book years',()=>{
+ assert.deepEqual(readingSeries('Crossed 001 (2008) (Digital) (Group)','comic'),{seriesTitle:'Crossed',seriesOrder:1});
+ assert.equal(readingSeries('Series Vol. 12 [Digital]','book').seriesTitle,'Series');
+ assert.equal(readingSeries('Metro 2033','book').seriesTitle,'Metro 2033');
+ assert.equal(readingSeries('Metro 2034','book').seriesTitle,'Metro 2034');
+ assert.equal(readingSeries('Crossed Badlands 02','comic').seriesTitle,'Crossed Badlands');
+});
+test('downloader rejects arbitrary hosts, shell options and invalid destinations',()=>{
+ for(const url of ['http://127.0.0.1/a','https://localhost/a','https://example.com/a','https://www.webtoons.com:444/a','https://u:p@www.webtoons.com/a'])assert.throws(()=>validateSource(url));
+ assert.ok(validateSource('https://www.webtoons.com/en/canvas/example/list?title_no=1'));
+ for(const chapters of ['--help','1; id','$(id)','-o /tmp'])assert.throws(()=>validateSelection({chapters,kind:'manga',format:'cbz'}));
+ assert.throws(()=>validateSelection({chapters:'all',kind:'book',format:'cbz'}));
+ assert.equal(validateSelection({chapters:'1-5,9',kind:'comic',format:'pdf'}),'1-5,9');
+});
+test('downloader stages complete archives, binds previews to users and serializes jobs',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'cf-downloader-'));const db=new DatabaseSync(':memory:');t.after(async()=>{db.close();await rm(dir,{recursive:true,force:true})});
+ const bin=join(dir,'binary');await writeFile(bin,'test');let release;
+ const fakeSpawn=(_bin,args)=>{const child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();child.kill=()=>child.emit('close',1);
+ setImmediate(async()=>{if(args[0]==='list'){child.stdout.write(JSON.stringify({title:'Original Test Comic',chapters:[{number:1,title:'First',locked:false}]}));child.emit('close',0)}else{release=async()=>{await writeFile(join(args[args.indexOf('--output-dir')+1],'Original Test Comic Chapter 0001.cbz'),'own fixture');child.emit('close',0)}}});return child;};
+ const service=createReadingDownloader({env:{MANGA_DOWNLOADER_BIN:bin},db,spawnImpl:fakeSpawn,validateHost:async()=>{},storageProvider:()=>[{id:'test',name:'test',mangaFolder:dir,comicFolder:dir,freeBytes:100*1024**3}]});
+ const p=await service.preview({url:'https://www.webtoons.com/en/canvas/test/list?title_no=1'},'alice');
+ await assert.rejects(service.queue({previewId:p.id,chapters:'1',kind:'comic',format:'cbz'},'bob'));
+ const job=await service.queue({previewId:p.id,chapters:'1',kind:'comic',format:'cbz'},'alice');
+ assert.equal(job.status,'downloading');await assert.rejects(service.queue({previewId:p.id,chapters:'1',kind:'comic',format:'cbz'},'alice'));
+ assert.equal((await readdir(dir)).filter(n=>n.startsWith('Original')).length,0);
+ await new Promise(r=>setImmediate(r));await release();
+ for(let i=0;i<50&&(await service.status()).busy;i++)await new Promise(r=>setTimeout(r,10));
+ assert.equal((await service.status()).jobs[0].status,'complete');
+ assert.equal((await readdir(dir)).filter(n=>n.startsWith('Original')).length,1);
+});
