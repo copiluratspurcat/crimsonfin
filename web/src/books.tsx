@@ -28,8 +28,17 @@ export function BooksPage({ user }: { user: Account }) {
   const progress = useQuery({ queryKey: ['downloadManager'], enabled: user.isAdmin, refetchInterval: 15000,
     queryFn: () => api<{ downloads: { hash: string; name: string; progress: number; folder: string }[] }>('/api/admin/downloads') });
   const visible = library.data?.items.filter(i => i.kind === kind && i.title.toLowerCase().includes(filter.toLowerCase())) || [];
+  const resume = (library.data?.items || []).flatMap(item => {
+    try {
+      const key = `crimsonfin.reading.${user.id}.${item.id}`;
+      if (!localStorage.getItem(key)) return [];
+      const saved = JSON.parse(localStorage.getItem(key + '.progress') || '{}');
+      return [{ item, fraction: typeof saved.fraction === 'number' ? Math.max(0, Math.min(1, saved.fraction)) : null, label: typeof saved.label === 'string' ? saved.label : '', updatedAt: Number(saved.updatedAt) || 0 }];
+    } catch { return []; }
+  }).sort((a,b) => b.updatedAt - a.updatedAt);
   return <div className="page books-page">
     <PageHead title="Books, comics & manga" meta="Your reading library. Open a title and pick up where you left off." />
+    {resume.length > 0 && <section className="stack" aria-label="Continue reading"><h2>Continue reading</h2><div className="reading-resume">{resume.map(({item, fraction, label}) => <button className="reading-card" key={item.id} onClick={() => setReading(item)}><BookCover item={item}/><strong>{item.title}</strong><small>{label ? `${label} · ` : ''}{fraction === null ? 'Resume reading' : `${Math.round(fraction * 100)}% read`}</small>{fraction !== null && <progress max={1} value={fraction} aria-label="Reading progress"/>}</button>)}</div></section>}
     <div className="segmented" role="tablist" aria-label="Reading library">
       {Object.entries(labels).map(([k, label]) => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? 'active' : ''} onClick={() => { setKind(k as ReadingItem['kind']); queue.reset(); }}>{label}</button>)}
     </div>
@@ -44,8 +53,8 @@ export function BooksPage({ user }: { user: Account }) {
         {library.data?.truncated && <p className="muted">This library exceeds the scan limit. Ask an administrator to split large collections into smaller libraries.</p>}
       </section>
       <aside className="panel stack">
-        <h2>Find something to read</h2><small>Catalog cover artwork from <a href="https://openlibrary.org" target="_blank" rel="noreferrer">Open Library</a>; local cover pages are used when no match is available.</small>
-        {kind === 'manga' && <p><a href="https://mangakatana.com/manga" target="_blank" rel="noreferrer">Browse MangaKatana’s directory</a> for title discovery, or <a href="https://globalcomix.com/downloads?type=manga" target="_blank" rel="noreferrer">Browse downloadable manga on GlobalComix</a>. Eligible purchases include a PDF. Ask an administrator to place downloaded files in the Manga library.</p>}<p className="muted">Look up titles in FileList’s Books and Docs categories. Availability depends on the tracker.</p>
+        <h2>Find something to read</h2><small>Catalog cover artwork from <a href="https://openlibrary.org" target="_blank" rel="noreferrer">Open Library</a>; existing embedded artwork is used when available. No AI-generated covers.</small>
+        {kind === 'manga' && <div className="stack"><h3>Download manga files</h3><p><a href="https://chrishutton.itch.io/get-it-together" target="_blank" rel="noreferrer">Get It Together! — creator’s PDF download</a>. A 12-page manga, offered at a price you choose.</p><p><a href="https://konayachi.itch.io/to-you" target="_blank" rel="noreferrer">To: You — free PDF editions</a>. The creator offers the low-resolution PDFs for free.</p><p><a href="https://globalcomix.com/downloads?type=manga" target="_blank" rel="noreferrer">GlobalComix manga PDF downloads</a>. Eligible purchases include downloadable PDFs.</p><p className="muted">Download the PDF from its creator or publisher, then ask an administrator to add it to the Manga library.</p></div>}<p className="muted">Look up titles in FileList’s Books and Docs categories. Availability depends on the tracker.</p>
         <MediaTypeSelect readingOnly value={kind} onChange={value => { setKind(value as ReadingItem['kind']); queue.reset(); }} label="Search for" />
         <p className="muted">FileList groups books, comics and manga together; search by title. This selection also chooses the destination library.</p>
         <form className="inline-form" onSubmit={e => { e.preventDefault(); setCommitted(search.trim()); queue.reset(); }}><input aria-label="Search FileList books" placeholder="Title, author, comic or manga…" minLength={2} maxLength={100} required value={search} onChange={e => setSearch(e.target.value)} /><button className="btn" aria-label="Search reading releases"><Search aria-hidden /></button></form>

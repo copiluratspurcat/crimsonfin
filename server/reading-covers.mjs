@@ -37,7 +37,7 @@ export function createCoverCache(directory) {
     if (pending.size >= 64 && !pending.has(key)) throw new Error('Cover queue busy');
     await mkdir(directory, { recursive: true });
     const output = join(directory, key + '.jpg');
-    try { return await readFile(output); } catch { /* generate */ }
+    try { return await readFile(output); } catch { /* retrieve existing artwork */ }
     if (!pending.has(key)) {
       const task = tail.then(async () => {
         const temp = await mkdtemp(join(directory, 'cover-'));
@@ -46,7 +46,7 @@ export function createCoverCache(directory) {
             // Prefer a title-matched catalog cover; text-only PDFs often lack artwork.
             const remote = await lookupCover(filename).catch(()=>null);
             if(remote) { const { writeFile } = await import('node:fs/promises'); await writeFile(output,remote); return remote; }
-            await exec('pdftoppm', ['-f','1','-singlefile','-scale-to','600','-jpeg',filename,join(temp,'page')], { timeout: 20000, maxBuffer: 1024 * 1024 });
+            throw new Error('No matching published cover found');
           } else {
             const { stdout } = await exec('python3', ['-c', zipImage, filename], { encoding: 'buffer', timeout: 15000, maxBuffer: 20 * 1024 * 1024 });
             const { writeFile } = await import('node:fs/promises');
