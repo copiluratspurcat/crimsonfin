@@ -288,3 +288,8 @@ published compressed metadata export.
 ## Published artwork and manga downloads (2.5.32)
 - Removed MangaKatana from the Books UI. Verified creator-hosted downloadable manga PDFs on itch.io (Get It Together!, To: You), plus GlobalComix eligible PDF purchases. These are download links, not an automated downloader. Star Fruit Books was checked but currently puts orders on hold, so it was not added.
 - No AI cover generation exists or was used. PDF covers come from Open Library; removed the first-page thumbnail fallback. Existing embedded book artwork remains supported. Missing artwork retains the plain format placeholder.
+
+## Account reading progress (2.5.33)
+- Reading locations, PDF page numbers and Continue reading are now stored in SQLite per signed-in account. Local browser progress is imported only if the account has no existing bookmark; account progress wins on a new device.
+- Open the updated app once on the device used previously to import its old local bookmarks. Progress never uploaded by an old client cannot be recovered remotely.
+- Authenticated mutation-checked API, bounded payload validation, serialized client saves, visible sync failures, periodic shelf refresh. Tested separate sessions and account isolation.

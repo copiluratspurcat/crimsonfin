@@ -16,7 +16,7 @@ PDF, EPUB, CBZ, CBR, MOBI and AZW3 plus harmless text/image metadata, not execut
 
 The embedded reader supports chapter/page selection, font size, night mode for
 reflowable text, reading direction controls for comics, and reading position saved
-per account and title in this browser. Progress is not synchronized across devices.
+per account and title on the gateway. Progress and Continue reading synchronize across devices using the same account. Existing browser bookmarks import once when no server bookmark exists; open the updated app on the original device to import them.
 PDF pages render as images; text search/selection is not implemented. Files over
 512 MB, encrypted/DRM books, and oversized archives are rejected by the reader.
 MOBI/AZW3 are supported by the upstream engine but have not been tested with live
