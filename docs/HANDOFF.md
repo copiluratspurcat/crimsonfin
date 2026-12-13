@@ -284,3 +284,7 @@ published compressed metadata export.
 - MangaKatana directory was reachable and offers title listings; no documented API found. Added external directory discovery link, not an automated downloader.
 
 - PDF artwork now first uses a rate-limited, exact normalized-title Open Library search and caches a matching cover. Matching is at work/title level, so the cover may depict a different edition. Falls back to the first PDF page. Verified Metro 2034 artwork.
+
+## Published artwork and manga downloads (2.5.32)
+- Removed MangaKatana from the Books UI. Verified creator-hosted downloadable manga PDFs on itch.io (Get It Together!, To: You), plus GlobalComix eligible PDF purchases. These are download links, not an automated downloader. Star Fruit Books was checked but currently puts orders on hold, so it was not added.
+- No AI cover generation exists or was used. PDF covers come from Open Library; removed the first-page thumbnail fallback. Existing embedded book artwork remains supported. Missing artwork retains the plain format placeholder.
