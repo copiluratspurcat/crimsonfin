@@ -1,6 +1,6 @@
 # Handoff: current state of work
 
-_Last updated: 2026-11-30. Update this file at the end of every work session (see `AGENTS.md`)._
+_Last updated: 2026-12-13. Update this file at the end of every work session (see `AGENTS.md`)._
 
 ## Release and deployment
 
@@ -293,3 +293,9 @@ published compressed metadata export.
 - Reading locations, PDF page numbers and Continue reading are now stored in SQLite per signed-in account. Local browser progress is imported only if the account has no existing bookmark; account progress wins on a new device.
 - Open the updated app once on the device used previously to import its old local bookmarks. Progress never uploaded by an old client cannot be recovered remotely.
 - Authenticated mutation-checked API, bounded payload validation, serialized client saves, visible sync failures, periodic shelf refresh. Tested separate sessions and account isolation.
+
+## Embedded website downloader and grouped series (2.5.34)
+- Replaced external purchase links with admin-only Manga Downloader chapter lookup/selection and CBZ/PDF/EPUB queueing. Manga and image comics are supported; prose books retain FileList.
+- Installed upstream v28.2.0 outside the live app, verified release SHA-256, and checked a live Webtoon chapter list (652 chapters) and a single CBZ archive (8 valid entries, temporary validation only). See READING.md for configuration, staging, restart cleanup and source limitations.
+- Numbered volumes/issues group into expandable series cards without moving files or changing bookmark IDs. Continue reading keeps the latest volume per series.
+- Account progress from 2.5.33 is already live; original devices must open the updated app once to migrate previously local-only bookmarks.

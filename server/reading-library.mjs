@@ -1,3 +1,4 @@
+import { readingSeries } from './reading-series.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdir, rename, mkdtemp, rm } from 'node:fs/promises';
@@ -48,6 +49,7 @@ export function createReadingLibrary({ env, downloadManager, storageProvider = g
       }
     }
     for (const { root, kind } of roots) await walk(root, root, kind);
+    for(const item of items)Object.assign(item,readingSeries(item.title,item.kind));
     items.sort((a,b) => b.addedAt - a.addedAt);
     return { items, configured: true, truncated, files };
   }
